@@ -34,7 +34,7 @@
         for (var i = 0; i < bridges.length; i++) if (bridges[i] === bridge) { bridges.splice(i, 1); break; }
       }
     };
-    try { bridge.call(GW + method, JSON.stringify(params)); } catch (e) { log(method + ' threw ' + e); }
+    try { bridge.call(method.indexOf('luna://') === 0 ? method : GW + method, JSON.stringify(params)); } catch (e) { log(method + ' threw ' + e); }
   }
 
   // webOS 10.3+: the gateway gives the app a local WebSocket (createAppChannel); older TVs: luna calls (registerAppChannel).
@@ -172,7 +172,7 @@
    */
   function register() {
     var answered = false;
-    call('createAppChannel', {subscribe: true}, function (m) {
+    call('luna://com.webos.service.secondscreen.gateway/app2app/createAppChannel', {subscribe: true}, function (m) {
       if (answered) return;
       answered = true;
       if (m.returnValue === false || !m.socketUrl) {
