@@ -6,6 +6,7 @@ Config/Local.xcconfig
 DerivedData/
 xcuserdata/
 .build/
+build/
 .swiftpm/
 *.xcuserstate
 Widgets/Info.plist

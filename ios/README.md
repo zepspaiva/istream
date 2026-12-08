@@ -18,6 +18,19 @@ channel).
 
 After pulling changes: `xcodegen` again (new files join the project), then Run.
 
+## Without Xcode every week: SideStore
+
+A free Apple account's builds stop opening after 7 days. SideStore re-signs apps on the iPhone itself, so a
+weekly refresh happens on the phone instead of on the Mac.
+
+- Build the app as an unsigned .ipa: `cd ios && ./scripts/build-ipa.sh` (makes `ios/build/Couchwire.ipa`).
+- AirDrop it to the iPhone, save it to Files, then SideStore > My Apps > + and pick it.
+- SideStore gives it a new bundle id (your team id is added), so it is a separate app from the Xcode one, with its
+  own library: in the old copy use Settings > "Back up to a file", then "Restore from a file" on the new copy's
+  welcome page.
+- Free account: at most 3 sideloaded apps at once (SideStore counts as one) and 10 app IDs at a time, each held for
+  7 days. Couchwire takes two (the app and its Live Activity extension); SideStore takes one.
+
 ## Checks
 
 - `cd ios/CouchwireKit && swift test` runs the package's tests on the Mac (decoding, URLs, which episode Play picks).
