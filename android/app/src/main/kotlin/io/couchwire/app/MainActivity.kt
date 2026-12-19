@@ -16,6 +16,7 @@ import io.couchwire.app.model.AppModel
 import io.couchwire.app.ui.CouchwireTheme
 import io.couchwire.app.ui.FindTvScreen
 import io.couchwire.app.ui.MainScreen
+import io.couchwire.app.ui.WelcomeScreen
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel get() = (application as CouchwireApplication).model
@@ -43,12 +44,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Finding the TV until there is one; then the app. */
+/** Setting up (an add-on, then the TV) until both are there; then the app. */
 @Composable
 private fun Root(model: AppModel) {
     val phase by model.phase.collectAsState()
     when (phase) {
         AppModel.Phase.LOADING -> Box(Modifier.fillMaxSize())
+        AppModel.Phase.ADDONS -> WelcomeScreen(model)
         AppModel.Phase.FIND_TV -> FindTvScreen(model)
         AppModel.Phase.READY -> MainScreen(model)
     }

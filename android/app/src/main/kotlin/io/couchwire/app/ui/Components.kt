@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.combinedClickable
 
 fun Modifier.clickableRow(onClick: () -> Unit): Modifier = clickable(onClick = onClick)
 
@@ -30,3 +31,6 @@ fun EmptyState(icon: ImageVector, title: String, line: String) {
         }
     }
 }
+
+fun Modifier.combinedClickableRow(onClick: () -> Unit, onLongClick: () -> Unit): Modifier =
+    combinedClickable(onClick = onClick, onLongClick = onLongClick)

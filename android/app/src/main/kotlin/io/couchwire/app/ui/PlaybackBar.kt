@@ -1,0 +1,105 @@
+package io.couchwire.app.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.couchwire.app.model.AppModel
+import io.couchwire.app.model.Playback
+import io.couchwire.core.tv.TvConnection
+
+/** Above the content: what's being sent to the TV, then what the TV is playing. Mirrors PlaybackBar in Components.swift. */
+@Composable
+fun PlaybackBar(model: AppModel, modifier: Modifier = Modifier) {
+    val sending by model.playback.state.collectAsState()
+    val player by model.tv.state.collectAsState()
+    val status by model.tv.status.collectAsState()
+    val haptics = LocalHapticFeedback.current
+    val now = player?.takeIf { status == TvConnection.Status.CONNECTED && it.isActive }
+
+    val shown: Any? = if (sending.isVisible) sending else now
+    AnimatedContent(targetState = shown, contentKey = { it?.javaClass }, modifier = modifier, label = "playback") { target ->
+        when (target) {
+            is Playback.State -> Bar(target.artwork) {
+                Column(Modifier.weight(1f)) {
+                    Text(target.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (target.subtitle.isEmpty()) target.step else "${target.step} · ${target.subtitle}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                when (target.phase) {
+                    Playback.Phase.SENDING, Playback.Phase.FOLLOWING ->
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    Playback.Phase.PLAYING -> Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Color(0xFF34C759))
+                    Playback.Phase.FAILED -> Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFFF9F0A))
+                    Playback.Phase.IDLE -> Unit
+                }
+                IconButton(onClick = { model.playback.dismiss() }) {
+                    Icon(Icons.Filled.Close, contentDescription = "Hide", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            is io.couchwire.core.tv.PlayerState -> Bar(target.artworkUrl) {
+                Column(Modifier.weight(1f)) {
+                    Text(target.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        target.episodeLine ?: if (target.screen == "intro") "Starting on the TV" else "On the TV",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (target.screen == "intro") {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                } else {
+                    IconButton(onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        model.tv.togglePause()
+                    }) {
+                        Icon(
+                            if (target.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (target.isPlaying) "Pause" else "Play",
+                        )
+                    }
+                }
+            }
+            else -> Spacer(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun Bar(artwork: String?, content: @Composable RowScope.() -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(14.dp),
+        tonalElevation = 3.dp,
+        shadowElevation = 6.dp,
+        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Artwork(artwork, Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)))
+            content()
+        }
+    }
+}
