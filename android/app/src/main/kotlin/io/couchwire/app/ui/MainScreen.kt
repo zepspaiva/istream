@@ -103,5 +103,7 @@ fun MainScreen(model: AppModel) {
             PlaybackBar(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
     }
+    val nowPlaying by model.showNowPlaying.collectAsState()
+    if (nowPlaying) NowPlayingSheet(model) { model.showNowPlaying.value = false }
 }
 

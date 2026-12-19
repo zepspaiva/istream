@@ -56,7 +56,7 @@ fun PlaybackBar(model: AppModel, modifier: Modifier = Modifier) {
                     Icon(Icons.Filled.Close, contentDescription = "Hide", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            is io.couchwire.core.tv.PlayerState -> Bar(target.artworkUrl) {
+            is io.couchwire.core.tv.PlayerState -> Bar(target.artworkUrl, onClick = { model.showNowPlaying.value = true }) {
                 Column(Modifier.weight(1f)) {
                     Text(target.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
@@ -85,8 +85,10 @@ fun PlaybackBar(model: AppModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Bar(artwork: String?, content: @Composable RowScope.() -> Unit) {
+private fun Bar(artwork: String?, onClick: (() -> Unit)? = null, content: @Composable RowScope.() -> Unit) {
     Surface(
+        onClick = onClick ?: {},
+        enabled = onClick != null,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(14.dp),
         tonalElevation = 3.dp,
