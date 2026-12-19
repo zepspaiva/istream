@@ -2,7 +2,12 @@ package io.couchwire.app.model
 
 import android.content.Context
 import android.util.Log
+import io.couchwire.app.data.CouchwireDatabase
+import io.couchwire.app.data.LocalStore
 import io.couchwire.app.data.Settings
+import io.couchwire.core.addons.AddonEngine
+import io.couchwire.core.addons.AddonUrl
+import io.couchwire.core.tv.PlayerState
 import io.couchwire.core.tv.TvConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,15 +22,19 @@ import kotlinx.coroutines.launch
 const val TAG = "Couchwire"
 
 /**
- * The app's state: the TV, and (next milestone) the person's add-ons and library. Decides which screen shows: finding
- * the TV, or the app. Mirrors ios/Couchwire/Model/AppModel.swift.
+ * The app's state: the person's add-ons and library (on the device), the TV, what's playing. Decides which screen
+ * shows: setting up (add-ons, then the TV) or the app. Mirrors ios/Couchwire/Model/AppModel.swift.
  */
 class AppModel(context: Context) {
-    enum class Phase { LOADING, FIND_TV, READY }
+    enum class Phase { LOADING, ADDONS, FIND_TV, READY }
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val settings = Settings(context.applicationContext)
     val tv = TvConnection(scope, log = { Log.i(TAG, it) })
+    val http = AddonEngine.defaultClient()
+    val store = LocalStore(CouchwireDatabase.open(context))
+    val content = ContentService(store, http)
+    val playback = Playback(scope, content, tv)
 
     private val _phase = MutableStateFlow(Phase.LOADING)
     val phase: StateFlow<Phase> = _phase.asStateFlow()
@@ -33,6 +42,8 @@ class AppModel(context: Context) {
     val tvName: StateFlow<String?> = _tvName.asStateFlow()
 
     private var inFront = false
+    private var progressSavedAt = 0L
+    private var lastScreen = "home"
     private var backgroundStop: Job? = null
 
     init {
@@ -42,13 +53,43 @@ class AppModel(context: Context) {
             tv.clientKey = saved.clientKey
             tv.macs = saved.macs
             _tvName.value = saved.name
+            content.preferredQuality = settings.quality()
             refreshPhase()
             if (inFront) becameActive()
         }
     }
 
-    private fun refreshPhase() {
-        _phase.value = if (tv.ip == null) Phase.FIND_TV else Phase.READY
+    private suspend fun refreshPhase() {
+        _phase.value = when {
+            store.addonUrls().isEmpty() -> Phase.ADDONS
+            tv.ip == null -> Phase.FIND_TV
+            else -> Phase.READY
+        }
+    }
+
+    // MARK: Add-ons
+
+    fun addAddons(urls: List<AddonUrl>) {
+        scope.launch {
+            store.addAddons(urls)
+            content.addonsChanged()
+            refreshPhase()
+            if (inFront) becameActive()
+        }
+    }
+
+    fun removeAddon(url: AddonUrl) {
+        scope.launch {
+            store.removeAddon(url)
+            content.addonsChanged()
+        }
+    }
+
+    fun moveAddons(order: List<AddonUrl>) {
+        scope.launch {
+            store.moveAddons(order)
+            content.addonsChanged()
+        }
     }
 
     // MARK: The TV
@@ -88,7 +129,25 @@ class AppModel(context: Context) {
         if (phase.value != Phase.READY) return
         tv.onNewKey = { key -> scope.launch { settings.saveClientKey(key) } }
         tv.onMacs = { macs -> scope.launch { settings.saveMacs(macs) } }
+        tv.onState = { state -> scope.launch { noteProgress(state) } }
+        tv.onNeedSubtitle = { url ->
+            scope.launch {
+                val cues = content.cues(url)
+                Log.i(TAG, "sent ${cues.size} subtitle lines the TV couldn't read")
+                tv.sendCues(url, cues)
+            }
+        }
         tv.start()
+    }
+
+    /** The TV's place is kept every 30 s while playing, and when it pauses or stops. */
+    private suspend fun noteProgress(state: PlayerState) {
+        val changed = state.screen != lastScreen
+        lastScreen = state.screen
+        if (state.ref == null || state.duration <= 60 || (state.screen != "playing" && state.screen != "paused")) return
+        if (!changed && System.currentTimeMillis() - progressSavedAt <= 30_000) return
+        progressSavedAt = System.currentTimeMillis()
+        runCatching { content.saveProgress(state) }.onFailure { Log.w(TAG, "progress not saved: ${it.message}") }
     }
 
     /** The TV's reports keep coming for a little while in the background (a foreground service comes with playback). */
