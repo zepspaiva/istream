@@ -56,7 +56,14 @@ class LocalStore(private val db: CouchwireDatabase) {
 
     suspend fun progress(contentId: String) = dao.progress(contentId)
     suspend fun progressFor(videoId: String) = dao.progressFor(videoId)
-    suspend fun saveProgress(record: WatchProgress) = dao.upsertProgress(listOf(record))
+    private val _progressVersion = MutableStateFlow(0)
+    /** Goes up whenever a place is saved: Continue watching and title pages reload. */
+    val progressVersion: StateFlow<Int> = _progressVersion.asStateFlow()
+
+    suspend fun saveProgress(record: WatchProgress) {
+        dao.upsertProgress(listOf(record))
+        _progressVersion.value++
+    }
 
     /**
      * Continue watching: the latest video per title, newest first. An unfinished one resumes; a finished episode moves

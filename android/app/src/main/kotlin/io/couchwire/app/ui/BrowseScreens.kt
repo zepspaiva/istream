@@ -66,6 +66,12 @@ fun HomeScreen(model: AppModel, state: HomeState, open: (Route) -> Unit, resume:
             .onFailure { state.error = it.message ?: "Couldn't load" }
     }
     LaunchedEffect(Unit) { if (state.home == null) load() }
+    // A saved place changes Continue watching only: no need to ask the add-ons again.
+    val progressVersion by model.store.progressVersion.collectAsState()
+    LaunchedEffect(progressVersion) {
+        val home = state.home ?: return@LaunchedEffect
+        state.home = home.copy(continueWatching = model.store.continueWatching())
+    }
     LaunchedEffect(refreshing) {
         if (refreshing) {
             load()

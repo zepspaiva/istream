@@ -64,8 +64,9 @@ fun TitleScreen(model: AppModel, card: Card, onBack: () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val progressVersion by model.store.progressVersion.collectAsState()
 
-    LaunchedEffect(card.id, attempt) {
+    LaunchedEffect(card.id, attempt, progressVersion) {
         try {
             val loaded = model.content.title(card.type, card.id)
             val first = title == null
