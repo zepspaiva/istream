@@ -1,5 +1,6 @@
 package io.couchwire.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,12 +25,26 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        openFrom(intent)
         setContent {
             CouchwireTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Root(model)
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFrom(intent)
+    }
+
+    /** A tap on the notification opens Now Playing. */
+    private fun openFrom(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_NOW_PLAYING, false) == true) {
+            model.showNowPlaying.value = true
+            intent.removeExtra(EXTRA_NOW_PLAYING)
         }
     }
 
@@ -41,6 +56,10 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         model.wentToBackground()
+    }
+
+    companion object {
+        const val EXTRA_NOW_PLAYING = "nowPlaying"
     }
 }
 

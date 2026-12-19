@@ -1,6 +1,10 @@
 package io.couchwire.app.model
 
 import android.content.Context
+import android.content.Intent
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import io.couchwire.app.TvPlaybackService
 import android.util.Log
 import io.couchwire.app.data.CouchwireDatabase
 import io.couchwire.app.data.LocalStore
@@ -26,6 +30,7 @@ const val TAG = "Couchwire"
  * shows: setting up (add-ons, then the TV) or the app. Mirrors ios/Couchwire/Model/AppModel.swift.
  */
 class AppModel(context: Context) {
+    private val appContext = context.applicationContext
     enum class Phase { LOADING, ADDONS, FIND_TV, READY }
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -42,6 +47,11 @@ class AppModel(context: Context) {
     val tvName: StateFlow<String?> = _tvName.asStateFlow()
 
     private var inFront = false
+    val isInFront get() = inFront
+    private var serviceStarted = false
+
+    /** Now Playing is open (from the playback bar or the notification). */
+    val showNowPlaying = MutableStateFlow(false)
     private var progressSavedAt = 0L
     private var lastScreen = "home"
     private var backgroundStop: Job? = null
@@ -57,6 +67,25 @@ class AppModel(context: Context) {
             refreshPhase()
             if (inFront) becameActive()
         }
+        // The notification and lock-screen controls, whenever the TV plays something.
+        scope.launch {
+            tv.state.collect { state ->
+                if (state?.isActive == true && tv.isConnected) startPlaybackService()
+            }
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun startPlaybackService() {
+        if (serviceStarted || !inFront) return
+        runCatching { appContext.startService(Intent(appContext, TvPlaybackService::class.java)) }
+            .onSuccess { serviceStarted = true }
+            .onFailure { Log.w(TAG, "controls service not started: ${it.message}") }
+    }
+
+    /** The service stopped itself; the next video starts it again. */
+    fun playbackServiceStopped() {
+        serviceStarted = false
     }
 
     private suspend fun refreshPhase() {
@@ -138,6 +167,7 @@ class AppModel(context: Context) {
             }
         }
         tv.start()
+        if (tv.nowPlaying != null) startPlaybackService()
     }
 
     /** The TV's place is kept every 30 s while playing, and when it pauses or stops. */
@@ -150,13 +180,22 @@ class AppModel(context: Context) {
         runCatching { content.saveProgress(state) }.onFailure { Log.w(TAG, "progress not saved: ${it.message}") }
     }
 
-    /** The TV's reports keep coming for a little while in the background (a foreground service comes with playback). */
+    /**
+     * In the background the TV connection stays open while the TV plays (the controls service keeps the app alive),
+     * and closes 25 s after it stops playing.
+     */
     fun wentToBackground() {
         inFront = false
         backgroundStop?.cancel()
         backgroundStop = scope.launch {
-            delay(25_000)
-            if (!inFront) tv.stop()
+            while (true) {
+                delay(25_000)
+                if (inFront) return@launch
+                if (tv.nowPlaying == null) {
+                    tv.stop()
+                    return@launch
+                }
+            }
         }
     }
 }
