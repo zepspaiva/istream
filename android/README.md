@@ -1,0 +1,48 @@
+# Couchwire for Android
+
+The phone app for an Android tablet or phone: Kotlin and Jetpack Compose. It does what the iPhone app does and
+talks to the same TV app (`tv/`) in the same way, so the iPhone and the tablet each pair with the TV and control it
+on their own. The plan: https://claude.ai/artifact/4QFcURmQQCVnGSv8D2vrw1
+
+## First time on the Mac
+
+1. Install Android Studio (it brings the Android SDK, `adb` and a JDK).
+2. Open the `android/` folder in Android Studio (File › Open). Let it sync; if it asks to install the Android 37.2
+   SDK platform, say yes. It writes `local.properties` (not in git) with the SDK's path.
+3. On the tablet: Settings › About tablet, tap "Build number" seven times, then Settings › System › Developer options
+   › USB debugging on. Plug it in and accept "Allow USB debugging" (tick "Always allow from this computer").
+4. `adb devices` lists the tablet as `device`. (`adb` is in `~/Library/Android/sdk/platform-tools`.)
+
+## Every time
+
+```
+cd ~/Documents/istream && git pull
+cd android && ./gradlew installDebug
+```
+
+Then open Couchwire on the tablet. Or press Run in Android Studio. A debug build stays installed until it's
+uninstalled, and installing a newer one over it keeps the app's data.
+
+Without the cable: Developer options › Wireless debugging › "Pair device with pairing code", then on the Mac
+`adb pair <ip>:<port>` and `adb connect <ip>:<port>`; `./gradlew installDebug` then works over Wi-Fi.
+
+Logs: `adb logcat -s Couchwire`. Build errors: copy them from Android Studio's Build window and paste them to Claude.
+
+Keep `~/.android/debug.keystore` on the Mac: builds are signed with it, and a build signed with another key can't
+install over the old one (uninstalling deletes the app's data).
+
+## Checks
+
+- `./gradlew :core:test` runs the add-on engine's tests on any JVM (no device).
+- `./gradlew :app:assembleDebug :app:lintDebug` builds the app and lints it.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `core/` | Plain Kotlin, no Android: the add-on engine (Stremio's protocol), stream picking, subtitles, the TV's messages, Wake-on-LAN, the backup format |
+| `app/` | The Android app (`com.zeeh.couchwire`): screens, storage, the TV connection's lifecycle |
+| `gradle/libs.versions.toml` | Every library and plugin version |
+
+The add-on engine and stream picking were ported from the iPhone app's, which came from Nuvio Web (AGPL-3.0): the
+same open licence question applies here before this app is shared with anyone.
