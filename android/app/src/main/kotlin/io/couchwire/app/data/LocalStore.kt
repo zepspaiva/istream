@@ -4,7 +4,12 @@ import io.couchwire.core.addons.AddonUrl
 import io.couchwire.core.model.Card
 import io.couchwire.core.model.MediaType
 import io.couchwire.core.model.Resume
+import io.couchwire.core.backup.CouchwireBackup
+import io.couchwire.core.backup.LibraryEntry
+import io.couchwire.core.backup.ProgressEntry
+import io.couchwire.core.backup.planRestore
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.time.Instant
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -95,6 +100,50 @@ class LocalStore(private val db: CouchwireDatabase) {
         return out
     }
 
+    // MARK: Backup
+
+    /** Everything kept here, as the backup file the iPhone app also reads. */
+    suspend fun makeBackup(): CouchwireBackup = CouchwireBackup(
+        addons = addonUrls().map { it.manifest },
+        library = dao.library().map {
+            LibraryEntry(it.contentId, it.type, it.name, it.poster, it.background, it.year, Instant.ofEpochMilli(it.addedAt))
+        },
+        progress = dao.allProgress().map {
+            ProgressEntry(
+                contentId = it.contentId, type = it.type, videoId = it.videoId, season = it.season, episode = it.episode,
+                position = it.position, duration = it.duration, updatedAt = Instant.ofEpochMilli(it.updatedAt),
+                name = it.name, poster = it.poster, background = it.background, episodeTitle = it.episodeTitle,
+                nextVideoId = it.nextVideoId, nextSeason = it.nextSeason, nextEpisode = it.nextEpisode, nextTitle = it.nextTitle,
+            )
+        },
+    )
+
+    /** Merges a backup in (the rules are in planRestore): nothing here is removed. Says what it brought in. */
+    suspend fun restore(backup: CouchwireBackup): String {
+        val plan = planRestore(
+            backup,
+            addonBases = addonUrls().map { it.base },
+            libraryIds = dao.library().map { it.contentId }.toSet(),
+            progressUpdatedAt = dao.allProgress().associate { it.videoId to Instant.ofEpochMilli(it.updatedAt) },
+            parseAddon = { AddonUrl.parse(it)?.base },
+        )
+        addAddons(plan.newAddons.mapNotNull(AddonUrl::parse))
+        dao.insertLibrary(plan.newLibrary.map {
+            LibraryItem(it.contentId, it.type, it.name, it.poster, it.background, it.year, it.addedAt.toEpochMilli())
+        })
+        dao.upsertProgress(plan.progress.map {
+            WatchProgress(
+                videoId = it.videoId, contentId = it.contentId, type = it.type, season = it.season, episode = it.episode,
+                position = it.position, duration = it.duration, updatedAt = it.updatedAt.toEpochMilli(), name = it.name,
+                poster = it.poster, background = it.background, episodeTitle = it.episodeTitle,
+                nextVideoId = it.nextVideoId, nextSeason = it.nextSeason, nextEpisode = it.nextEpisode, nextTitle = it.nextTitle,
+            )
+        })
+        _libraryVersion.value++
+        _progressVersion.value++
+        return restoreSummary(plan.newAddons.size, plan.newLibrary.size, plan.progress.size)
+    }
+
     // MARK: Erasing
 
     suspend fun eraseAll() {
@@ -102,5 +151,19 @@ class LocalStore(private val db: CouchwireDatabase) {
         dao.deleteAllLibrary()
         dao.deleteAllProgress()
         _libraryVersion.value++
+        _progressVersion.value++
     }
+}
+
+/** "Restored 2 add-ons, 5 titles and 12 watch positions." */
+private fun restoreSummary(addons: Int, library: Int, progress: Int): String {
+    if (addons + library + progress == 0) return "Nothing new: you already had everything in that backup."
+    fun count(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
+    val parts = listOfNotNull(
+        count(addons, "add-on", "add-ons").takeIf { addons > 0 },
+        count(library, "library title", "library titles").takeIf { library > 0 },
+        count(progress, "watch position", "watch positions").takeIf { progress > 0 },
+    )
+    val joined = if (parts.size == 1) parts[0] else parts.dropLast(1).joinToString(", ") + " and " + parts.last()
+    return "Restored $joined."
 }

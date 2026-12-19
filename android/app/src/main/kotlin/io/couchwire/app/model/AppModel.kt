@@ -11,6 +11,7 @@ import io.couchwire.app.data.LocalStore
 import io.couchwire.app.data.Settings
 import io.couchwire.core.addons.AddonEngine
 import io.couchwire.core.addons.AddonUrl
+import io.couchwire.core.backup.CouchwireBackup
 import io.couchwire.core.tv.PlayerState
 import io.couchwire.core.tv.TvConnection
 import kotlinx.coroutines.CoroutineScope
@@ -63,7 +64,8 @@ class AppModel(context: Context) {
             tv.clientKey = saved.clientKey
             tv.macs = saved.macs
             _tvName.value = saved.name
-            content.preferredQuality = settings.quality()
+            _quality.value = settings.quality()
+            content.preferredQuality = _quality.value
             refreshPhase()
             if (inFront) becameActive()
         }
@@ -118,6 +120,45 @@ class AppModel(context: Context) {
         scope.launch {
             store.moveAddons(order)
             content.addonsChanged()
+        }
+    }
+
+    // MARK: Settings and backup
+
+    private val _quality = MutableStateFlow("auto")
+    /** auto, 4K, 1080p or 720p. */
+    val quality: StateFlow<String> = _quality.asStateFlow()
+
+    fun setQuality(value: String) {
+        _quality.value = value
+        content.preferredQuality = value
+        scope.launch { settings.saveQuality(value) }
+    }
+
+    /** Merges a backup file's text in; returns what to tell the person. */
+    suspend fun restore(text: String): String {
+        val message = runCatching { store.restore(CouchwireBackup.decode(text)) }
+            .getOrElse { return it.message ?: "That file couldn't be read." }
+        content.addonsChanged()
+        refreshPhase()
+        if (inFront) becameActive()
+        return message
+    }
+
+    /** Deletes the add-ons, library, progress, TV pairing and settings, and goes back to Welcome. */
+    fun eraseEverything() {
+        scope.launch {
+            playback.dismiss()
+            tv.stop()
+            tv.ip = null
+            tv.clientKey = null
+            tv.macs = emptyList()
+            _tvName.value = null
+            store.eraseAll()
+            settings.eraseAll()
+            content.forgetAll()
+            setQuality("auto")
+            refreshPhase()
         }
     }
 
