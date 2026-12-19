@@ -9,6 +9,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Chair
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Extension
@@ -97,6 +99,8 @@ private fun FirstAddonScreen(model: AppModel, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 AddAddon(model)
+                HorizontalDivider()
+                BackupSection(model, canExport = false)
             }
         }
     }
@@ -183,11 +187,24 @@ fun AddonsScreen(model: AppModel, onBack: () -> Unit) {
                     headlineContent = { Text(addon?.name ?: url.host, maxLines = 1) },
                     supportingContent = { Text(addon?.let(::summary) ?: "Not answering") },
                     trailingContent = {
-                        IconButton(onClick = {
-                            model.removeAddon(url)
-                            urls = urls - url
-                            scope.launch { kotlinx.coroutines.delay(300); version++ }
-                        }) { Icon(Icons.Outlined.Delete, contentDescription = "Remove") }
+                        Row {
+                            val index = urls.indexOf(url)
+                            IconButton(onClick = {
+                                val order = urls.toMutableList().apply { add(index - 1, removeAt(index)) }
+                                urls = order
+                                model.moveAddons(order)
+                            }, enabled = index > 0) { Icon(Icons.Outlined.ArrowUpward, contentDescription = "Move up") }
+                            IconButton(onClick = {
+                                val order = urls.toMutableList().apply { add(index + 1, removeAt(index)) }
+                                urls = order
+                                model.moveAddons(order)
+                            }, enabled = index < urls.size - 1) { Icon(Icons.Outlined.ArrowDownward, contentDescription = "Move down") }
+                            IconButton(onClick = {
+                                model.removeAddon(url)
+                                urls = urls - url
+                                scope.launch { kotlinx.coroutines.delay(300); version++ }
+                            }) { Icon(Icons.Outlined.Delete, contentDescription = "Remove") }
+                        }
                     },
                     modifier = Modifier.widthIn(max = 640.dp),
                 )

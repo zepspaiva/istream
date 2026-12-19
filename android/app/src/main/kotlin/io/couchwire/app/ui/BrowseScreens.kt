@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ViewModule
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -84,6 +85,7 @@ fun HomeScreen(model: AppModel, state: HomeState, open: (Route) -> Unit, resume:
             title = { Text("Home") },
             actions = {
                 IconButton(onClick = { open(Route.Addons) }) { Icon(Icons.Outlined.Extension, contentDescription = "Add-ons") }
+                IconButton(onClick = { open(Route.Settings) }) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
             },
         )
     }) { padding ->

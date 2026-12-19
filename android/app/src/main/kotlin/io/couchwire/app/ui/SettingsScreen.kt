@@ -1,0 +1,162 @@
+package io.couchwire.app.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import io.couchwire.app.BuildConfig
+import io.couchwire.app.model.AppModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val qualities = listOf("auto" to "Automatic", "4K" to "4K", "1080p" to "1080p", "720p" to "720p")
+
+/** Add-ons, stream quality, backup, erase everything. Mirrors SettingsView in Setup.swift. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
+    val quality by model.quality.collectAsState()
+    var confirmingErase by remember { mutableStateOf(false) }
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text("Settings") },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+        )
+    }) { padding ->
+        Column(
+            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 32.dp)) {
+                ListItem(
+                    headlineContent = { Text("Add-ons") },
+                    supportingContent = { Text("Add, remove and order them") },
+                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+                    modifier = Modifier.clickableRow { open(Route.Addons) },
+                )
+                SectionTitle("Stream quality")
+                qualities.forEach { (value, label) ->
+                    ListItem(
+                        headlineContent = { Text(label) },
+                        leadingContent = { RadioButton(selected = quality == value, onClick = null) },
+                        modifier = Modifier.selectable(quality == value, role = Role.RadioButton) { model.setQuality(value) },
+                    )
+                }
+                Footer("Automatic keeps your add-ons' order and skips streams whose sound may not play on the TV.")
+
+                SectionTitle("Backup")
+                BackupSection(model, canExport = true)
+
+                SectionTitle("Erase")
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    OutlinedButton(
+                        onClick = { confirmingErase = true },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text("Erase everything") }
+                }
+                Footer("Deletes your add-ons, library, watch progress, the paired TV and your settings from this tablet, and goes back to the welcome page. Back up to a file first if you might want them again.")
+
+                ListItem(headlineContent = { Text("Version") }, trailingContent = { Text(BuildConfig.VERSION_NAME) })
+            }
+        }
+    }
+    if (confirmingErase) {
+        AlertDialog(
+            onDismissRequest = { confirmingErase = false },
+            title = { Text("Erase everything?") },
+            text = { Text("Your add-ons, library, watch progress and TV pairing will be deleted from this tablet. This can't be undone, unless you have a backup file.") },
+            confirmButton = {
+                TextButton(onClick = { confirmingErase = false; model.eraseEverything() }) {
+                    Text("Erase everything", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmingErase = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, color = Accent,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp))
+}
+
+@Composable
+private fun Footer(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+}
+
+/**
+ * "Back up to a file" and "Restore from a file", in the iPhone's format, saved wherever the person picks (Downloads,
+ * Drive...). The first run shows only the restore.
+ */
+@Composable
+fun BackupSection(model: AppModel, canExport: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf<String?>(null) }
+    var prepared by remember { mutableStateOf<String?>(null) }
+
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val text = prepared
+        prepared = null
+        if (uri == null || text == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            message = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+                }
+                "Backup saved."
+            }.getOrElse { it.message ?: "The backup couldn't be saved." }
+        }
+    }
+    val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val text = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                }
+            }.getOrNull()
+            message = if (text == null) "That file couldn't be read." else model.restore(text)
+        }
+    }
+
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (canExport) {
+                FilledTonalButton(onClick = {
+                    scope.launch {
+                        val backup = model.store.makeBackup()
+                        prepared = backup.encoded()
+                        message = null
+                        saver.launch(backup.suggestedFileName)
+                    }
+                }) { Text("Back up to a file") }
+            }
+            OutlinedButton(onClick = { opener.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) {
+                Text("Restore from a file")
+            }
+        }
+        message?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Text(
+            if (canExport) "Saves your add-ons, library and watch progress in one file, wherever you choose. The iPhone app reads the same file. Add-on addresses can include personal keys, so keep the file private. Restoring adds what's missing and keeps what's already here."
+            else "Moving from the iPhone or another tablet? Restore the backup file you made there.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

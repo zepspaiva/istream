@@ -93,6 +93,7 @@ fun MainScreen(model: AppModel) {
                 is Route.Title -> key(route) { TitleScreen(model, route.card, back) }
                 is Route.Catalog -> key(route) { CatalogScreen(model, route.row, open, back) }
                 Route.Addons -> AddonsScreen(model, back)
+                Route.Settings -> SettingsScreen(model, open, back)
                 null -> when (current) {
                     Destination.HOME -> HomeScreen(model, home, open, ::resume)
                     Destination.LIBRARY -> LibraryScreen(model, open)

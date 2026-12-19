@@ -8,4 +8,5 @@ sealed interface Route {
     data class Title(val card: Card) : Route
     data class Catalog(val row: Row) : Route
     data object Addons : Route
+    data object Settings : Route
 }
