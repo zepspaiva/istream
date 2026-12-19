@@ -40,6 +40,8 @@ class TvConnectionTests {
     @Volatile private var tvSide: WebSocket? = null
     /** Whether the fake TV shows its pairing prompt before registering. */
     @Volatile private var prompt = true
+    /** What the fake TV says of its power. */
+    @Volatile private var powerState = "Active"
 
     private val fakeTv = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
@@ -55,7 +57,9 @@ class TvConnectionTests {
                     if (prompt) webSocket.send("""{"type":"response","id":"register","payload":{"pairingType":"PROMPT"}}""")
                     webSocket.send("""{"type":"registered","id":"register","payload":{"client-key":"key-1"}}""")
                 }
-                "subscribe" -> {
+                "subscribe" -> if (id == "power") {
+                    webSocket.send("""{"type":"response","id":"power","payload":{"returnValue":true,"subscribed":true,"state":"$powerState"}}""")
+                } else {
                     webSocket.send("""{"type":"response","id":"app","payload":{"subscribed":true,"state":"WAITING_FOR_APP"}}""")
                     webSocket.send("""{"type":"response","id":"app","payload":{"subscribed":true,"state":"CONNECTED"}}""")
                 }
@@ -119,7 +123,7 @@ class TvConnectionTests {
         assertEquals("PROMPT", register["pairingType"]?.jsonPrimitive?.content)
         assertNull("no key on the first registration", register["client-key"])
         assertTrue(register["manifest"]!!.jsonObject["permissions"].toString().contains("APP_TO_APP"))
-        val subscribe = received.first { it["type"]?.jsonPrimitive?.content == "subscribe" }
+        val subscribe = received.first { it["id"]?.jsonPrimitive?.content == "app" }
         assertEquals("ssap://webapp/connectToApp", subscribe["uri"]?.jsonPrimitive?.content)
         assertEquals("com.zeeh.couchwire.tv", subscribe["payload"]!!.jsonObject["appId"]?.jsonPrimitive?.content)
     }
@@ -165,6 +169,35 @@ class TvConnectionTests {
         withTimeout(5_000) { tv.status.first { it == Status.CONNECTED } }
         val register = received.first { it["type"]?.jsonPrimitive?.content == "register" }["payload"]!!.jsonObject
         assertEquals("key-1", register["client-key"]?.jsonPrimitive?.content)
+    }
+
+    @Test fun aTvInStandbyIsOffAndTurnOffLeavesIt() = runBlocking {
+        powerState = "Active Standby"
+        val tv = connection()
+        tv.connectIfNeeded()
+        withTimeout(5_000) { tv.power.first { it == TvConnection.Power.STANDBY } }
+        assertTrue(tv.isReachable)
+        assertTrue(!tv.isOn)
+        tv.turnOff()
+        assertTrue(received.none { it["uri"]?.jsonPrimitive?.content == "ssap://system/turnOff" })
+    }
+
+    @Test fun turningOffGoesToStandby() = runBlocking {
+        val tv = connection()
+        tv.connectIfNeeded()
+        withTimeout(5_000) { tv.power.first { it == TvConnection.Power.ON } }
+        assertTrue(tv.isOn)
+        runCatching { tv.turnOff() } // the fake TV refuses it, as some do
+        withTimeout(5_000) { while (received.none { it["uri"]?.jsonPrimitive?.content == "ssap://system/turnOff" }) delay(20) }
+    }
+
+    @Test fun readsPowerStates() {
+        assertEquals(TvConnection.Power.ON, TvConnection.powerFrom("Active", null))
+        assertEquals(TvConnection.Power.ON, TvConnection.powerFrom("Screen Off", null))
+        assertEquals(TvConnection.Power.ON, TvConnection.powerFrom("Active", "Request Screen Saver"))
+        assertEquals(TvConnection.Power.STANDBY, TvConnection.powerFrom("Active Standby", null))
+        assertEquals(TvConnection.Power.STANDBY, TvConnection.powerFrom("Active", "Request Power Off Logo"))
+        assertEquals(TvConnection.Power.UNKNOWN, TvConnection.powerFrom(null, null))
     }
 
     @Test fun anAddressThatDoesntAnswerIsOff() = runBlocking {

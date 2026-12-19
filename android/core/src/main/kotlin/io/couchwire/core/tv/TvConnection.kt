@@ -61,6 +61,12 @@ class TvConnection(
 ) {
     enum class Status { UNKNOWN, CONNECTING, OFF, NEEDS_PAIRING, WAITING_FOR_APP, CONNECTED }
 
+    /**
+     * What the TV says of its power. In standby an LG TV keeps its remote API open, so being connected doesn't mean
+     * it's on: STANDBY is connected but off. UNKNOWN: not connected, or a TV that doesn't say.
+     */
+    enum class Power { UNKNOWN, ON, STANDBY }
+
     private val confined = Dispatchers.Default.limitedParallelism(1)
 
     private val _status = MutableStateFlow(Status.UNKNOWN)
@@ -69,10 +75,14 @@ class TvConnection(
     val status: StateFlow<Status> = _status.asStateFlow()
     val state: StateFlow<PlayerState?> = _state.asStateFlow()
     val tracks: StateFlow<PlayerTracks> = _tracks.asStateFlow()
+    private val _power = MutableStateFlow(Power.UNKNOWN)
+    val power: StateFlow<Power> = _power.asStateFlow()
 
     val isConnected get() = status.value == Status.CONNECTED
     /** Registered with the TV (it's on), whether or not the Couchwire TV app is open. */
     val isReachable get() = status.value == Status.CONNECTED || status.value == Status.WAITING_FOR_APP
+    /** Reachable and not in standby. */
+    val isOn get() = isReachable && power.value != Power.STANDBY
     /** Something is open in the TV app's player. */
     val nowPlaying: PlayerState? get() = state.value?.takeIf { isConnected && it.isActive }
 
@@ -147,6 +157,7 @@ class TvConnection(
                 _status.value = Status.WAITING_FOR_APP
                 log("connected to the TV at $address")
                 read(ws, events)
+                watchPower()
                 joinApp()
                 return
             } catch (e: Exception) {
@@ -200,6 +211,14 @@ class TvConnection(
         })
     }
 
+    /** The TV's power state, now and whenever it changes (on, standby, screen off). */
+    private fun watchPower() {
+        val ws = socket ?: return
+        send(ws, buildJsonObject {
+            put("type", "subscribe"); put("id", "power"); put("uri", "ssap://com.webos.service.tvpower/power/getPowerState")
+        })
+    }
+
     private fun read(ws: WebSocket, events: Channel<Event>) {
         reader?.cancel()
         reader = scope.launch(confined) {
@@ -233,6 +252,13 @@ class TvConnection(
                 }
                 return
             }
+        }
+        if (id == "power") {
+            if (type == "error" || body.bool("returnValue") == false) return
+            val next = powerFrom(body.str("state"), body.str("processing"))
+            if (next != _power.value) log("TV power: ${body.str("state")}${body.str("processing")?.let { " ($it)" } ?: ""}")
+            _power.value = next
+            return
         }
         if (id == "app") {
             if (type == "error" || body.bool("returnValue") == false) {
@@ -290,6 +316,7 @@ class TvConnection(
         socket = null
         _state.value = null
         _tracks.value = PlayerTracks.NONE
+        _power.value = Power.UNKNOWN
         if (status.value != Status.NEEDS_PAIRING || next != Status.UNKNOWN) _status.value = next
     }
 
@@ -380,8 +407,11 @@ class TvConnection(
         }
     }
 
+    /** Only when it's on: sent to a TV in standby, the same call turns it back on. */
     suspend fun turnOff() {
+        if (!isOn) return
         request("ssap://system/turnOff")
+        _power.value = Power.STANDBY
     }
 
     /** What's in front on the TV: an app's id. */
@@ -400,7 +430,7 @@ class TvConnection(
         val deadline = System.currentTimeMillis() + timeoutMs
         var lastWake = 0L
         while (System.currentTimeMillis() < deadline) {
-            if (isReachable) return
+            if (isOn) return
             if (System.currentTimeMillis() - lastWake > 5_000) {
                 lastWake = System.currentTimeMillis()
                 wake()
@@ -418,7 +448,7 @@ class TvConnection(
         var launched = false
         while (System.currentTimeMillis() < deadline) {
             if (status.value == Status.CONNECTED) return
-            if (isReachable) {
+            if (isOn) {
                 if (!launched) {
                     launched = true
                     runCatching { launch(APP_ID) }
@@ -472,6 +502,15 @@ class TvConnection(
 
     companion object {
         const val APP_ID = "com.zeeh.couchwire.tv"
+
+            /** As aiowebostv reads it: off in these states, or while it's on its way to one of them. */
+        fun powerFrom(state: String?, processing: String?): Power {
+            if (state == null) return Power.UNKNOWN
+            if (state in setOf("Power Off", "Suspend", "Active Standby")) return Power.STANDBY
+            val going = processing?.lowercase().orEmpty()
+            if (listOf("power off", "active standby", "suspend").any { it in going }) return Power.STANDBY
+            return Power.ON
+        }
 
         private val plainInput = Regex("""^(hdmi|av|component)\s*\d*$""", RegexOption.IGNORE_CASE)
 

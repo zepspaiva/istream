@@ -55,7 +55,8 @@ fun TvScreen(model: AppModel) {
     val tv = model.tv
     val status by tv.status.collectAsState()
     val name by model.tvName.collectAsState()
-    val reachable = status == Status.CONNECTED || status == Status.WAITING_FOR_APP
+    val power by tv.power.collectAsState()
+    val reachable = (status == Status.CONNECTED || status == Status.WAITING_FOR_APP) && power != TvConnection.Power.STANDBY
     var inputs by remember { mutableStateOf<List<TvInput>>(emptyList()) }
     var busy by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -75,7 +76,7 @@ fun TvScreen(model: AppModel) {
     }
 
     fun launchTarget(target: String) = run(target) {
-        if (!it.isReachable) it.turnOn()
+        if (!it.isOn) it.turnOn()
         it.launch(target)
     }
 
@@ -94,7 +95,7 @@ fun TvScreen(model: AppModel) {
                             )
                         },
                         headlineContent = { Text(name ?: "LG TV") },
-                        supportingContent = { Text(statusText(status)) },
+                        supportingContent = { Text(statusText(status, power)) },
                     )
                     if (!reachable) {
                         ActionRow("Turn on the TV", Icons.Outlined.PowerSettingsNew, busy == "on", enabled = busy == null) {
@@ -162,7 +163,7 @@ fun TvScreen(model: AppModel) {
     }
 }
 
-private fun statusText(status: Status) = when (status) {
+private fun statusText(status: Status, power: TvConnection.Power) = if (power == TvConnection.Power.STANDBY) "Off (standby)" else when (status) {
     Status.CONNECTED -> "On, Couchwire is open"
     Status.WAITING_FOR_APP -> "On"
     Status.NEEDS_PAIRING -> "Allow this tablet on the TV (with its remote)"
