@@ -7,8 +7,9 @@
  *    A launch with {cmd: 'audio' | 'pause' | 'play' | 'stop'} controls it; {cmd: 'subs', subsUrl, url} adds
  *    subtitles that came after the video.
  *  - Audio: the original language when the file has it (from the title's country), else English, else the file's
- *    own default. Subtitles: from the add-ons (subsUrl in the launch: the Pi lists and reads them), English by default, the last choice
- *    remembered. ▲ opens the menu: Audio | Subtitles (◀ ▶ switch, ▲ ▼ choose, OK picks).
+ *    own default. Subtitles: from the add-ons (subsUrl in the launch: the Pi lists and reads them), and the ones inside
+ *    the file (drawn by the TV, through LG's media service), English by default, the last choice remembered.
+ *    ▲ opens the menu: Audio | Subtitles (◀ ▶ switch, ▲ ▼ choose, OK picks).
  *  - Back leaves it: the video stops and its place is kept, for the home screen's "Now playing" (Player.current()).
  *  - OK pauses, ◀ ▶ jump 10 s (presses add up into one jump), ▼ shows or hides the info.
  * ES5, as the rest of web/: older TVs run an old Chromium.
@@ -26,6 +27,7 @@
   var openFlag = false, hudTimer = 0, saveTimer = 0, seekTimer = 0, seekBy = 0, startedAt = 0;
   var menuOpen = false, menuIndex = 0, menuTab = 'subs', audioPicked = false;
   var subIndex = -1, cues = [], cueAt = -1, subLoading = null;
+  var embedded = [], embIndex = -1, mediaId = null, mediaWatch = 0, mediaSub = null, mediaCalls = [];
   var pendingLog = [], logUrl = null;
   var closeListeners = [], changeListeners = [];
 
@@ -212,6 +214,7 @@
     } else {
       log(name + ' (t=' + fmt(v.currentTime) + ')');
     }
+    if ((name === 'playing' && startedAt || name === 'seeked') && embIndex >= 0) applyEmbedded();
     if (name === 'playing') {
       if (startedAt) { log('first frame after ' + ((Date.now() - startedAt) / 1000).toFixed(1) + ' s'); startedAt = 0; }
       intro.className = 'intro';
@@ -296,7 +299,7 @@
     if (item && item.label) parts.push(item.label);
     var a = audioName();
     if (a) parts.push(a);
-    if (subIndex >= 0) parts.push(trf('Subtitles: {name}', {name: subNames()[subIndex] || ''}));
+    if (currentSub() >= 0) parts.push(trf('Subtitles: {name}', {name: subNames()[currentSub()] || ''}));
     infoEl.textContent = parts.join('   ·   ');
   }
 
@@ -339,7 +342,7 @@
 
   /** "English", "English 2", "Spanish (SDH)": one per subtitle offered. */
   function subNames() {
-    var list = (item && item.subs) || [], names = [], seen = {};
+    var list = allSubs(), names = [], seen = {};
     for (var i = 0; i < list.length; i++) {
       var n = langName(list[i].lang);
       seen[n] = (seen[n] || 0) + 1;
@@ -360,7 +363,27 @@
     return sdh;
   }
 
+  /** The add-ons' subtitles, then the ones inside the video file: the list the menu and the phone show. */
+  function allSubs() {
+    return ((item && item.subs) || []).concat(embedded);
+  }
+
+  function subCount() { return ((item && item.subs) || []).length; }
+
+  /** The subtitle on, as a place in allSubs(), or -1. */
+  function currentSub() { return embIndex >= 0 ? subCount() + embIndex : subIndex; }
+
+  /** A subtitle by its place in allSubs() (-1: off). */
+  function pickAny(n) {
+    if (n >= subCount()) showEmbedded(n - subCount()); else showSub(n);
+  }
+
   function showSub(index) {
+    if (embIndex >= 0) {
+      embIndex = -1;
+      item.embSub = -1;
+      applyEmbedded();
+    }
     subIndex = index;
     cues = [];
     cueAt = -1;
@@ -519,14 +542,134 @@
   }
   setInterval(tickSubs, 120);
 
+  // --- subtitles inside the video file ------------------------------------------------------------------------------
+  // MKV and MP4 files often carry their own subtitles. webOS doesn't offer them to the page's <video> (LG supports only
+  // external WebVTT officially), but LG's media service does, for the video's pipeline (v.mediaId): it lists them
+  // (subscribe: sourceInfo) and the TV draws the one picked (setSubtitleEnable, selectTrack). It's undocumented
+  // (luna://com.webos.media, reverse engineered by others and used by other webOS players), so a TV that refuses it
+  // just offers the add-ons' subtitles as before. These come after the add-ons' ones in allSubs().
+
+  var MEDIA = 'luna://com.webos.media/';
+
+  /** One call to the media service; done(answer). A subscription keeps calling done (and is returned, to cancel). */
+  function media(method, params, done, keep) {
+    if (!window.PalmServiceBridge) return null;
+    var b = new window.PalmServiceBridge();
+    mediaCalls.push(b);
+    b.onservicecallback = function (raw) {
+      var m = null;
+      try { m = JSON.parse(raw); } catch (e) {}
+      if (!keep) {
+        for (var i = 0; i < mediaCalls.length; i++) if (mediaCalls[i] === b) { mediaCalls.splice(i, 1); break; }
+      }
+      if (m && m.returnValue === false) log('media ' + method + ' refused: ' + (m.errorText || raw));
+      if (done) done(m);
+    };
+    try { b.call(MEDIA + method, JSON.stringify(params)); } catch (e) { log('media ' + method + ' threw ' + e); }
+    return b;
+  }
+
+  /** Waits for the new video's pipeline id, then asks what's inside it. */
+  function watchMedia() {
+    var before = v && v.mediaId, tries = 0;
+    mediaWatch = setInterval(function () {
+      var id = v && v.mediaId ? String(v.mediaId) : '';
+      if (id && id !== String(before || '') && id !== '<invalid mediaId>') {
+        clearInterval(mediaWatch);
+        mediaWatch = 0;
+        mediaId = id;
+        log('media pipeline ' + id);
+        if (embIndex < 0) media('setSubtitleEnable', {mediaId: id, enable: false});   // the file's own default, off
+        mediaSub = media('subscribe', {mediaId: id, subscribe: true}, onMediaInfo, true);
+      } else if (++tries > 100) {
+        clearInterval(mediaWatch);
+        mediaWatch = 0;
+        log('no media pipeline id: only the add-ons\' subtitles');
+      }
+    }, 300);
+  }
+
+  function stopMedia() {
+    if (mediaWatch) { clearInterval(mediaWatch); mediaWatch = 0; }
+    if (mediaSub) {
+      try { mediaSub.cancel(); } catch (e) {}
+      for (var i = 0; i < mediaCalls.length; i++) if (mediaCalls[i] === mediaSub) { mediaCalls.splice(i, 1); break; }
+      mediaSub = null;
+    }
+    if (mediaId) media('unsubscribe', {mediaId: mediaId});
+    mediaId = null;
+    embedded = [];
+    embIndex = -1;
+  }
+
+  /** The pipeline's reports: the first one that lists the file's subtitles fills the list. */
+  function onMediaInfo(m) {
+    var info = m && m.sourceInfo, prog = info && info.programInfo && info.programInfo[0];
+    if (!prog || !openFlag || embedded.length) return;
+    var list = prog.subtitleTrackInfo || [], out = [], names = [];
+    for (var i = 0; i < list.length; i++) {
+      out.push({lang: list[i].language || '', type: list[i].type || '', embedded: true});
+      names.push((list[i].language || '?') + (list[i].type ? ' ' + list[i].type : ''));
+    }
+    log('subtitles in the file: ' + out.length + (out.length ? ' [' + names.join(', ') + ']' : ''));
+    if (!out.length) return;
+    embedded = out;
+    if (item.subPicked && item.embSub >= 0 && item.embSub < out.length) showEmbedded(item.embSub);
+    else if (!item.subPicked) {
+      // The file's own subtitle in the preferred language beats an add-on's: it's timed to this very file.
+      var d = defaultEmbedded();
+      if (d >= 0) showEmbedded(d);
+    }
+    paintInfo();
+    changed('tracks');
+    if (menuOpen) paintMenu();
+  }
+
+  function defaultEmbedded() {
+    var want = subPref();
+    if (want === 'off') return -1;
+    for (var i = 0; i < embedded.length; i++) if (langCode(embedded[i].lang) === want) return i;
+    return -1;
+  }
+
+  /** One of the file's subtitles (by its place among them), drawn by the TV; ours off. */
+  function showEmbedded(n) {
+    subIndex = -1;
+    cues = [];
+    cueAt = -1;
+    subLoading = null;
+    subsEl.innerHTML = '';
+    embIndex = n;
+    item.embSub = n;
+    item.sub = -1;
+    applyEmbedded();
+    paintInfo();
+    changed('tracks');
+  }
+
+  /** Tells the TV which of the file's subtitles to draw, or none. Again after the start and each seek: it can forget. */
+  function applyEmbedded() {
+    if (!mediaId) return;
+    var id = mediaId, n = embIndex;
+    if (n < 0) { media('setSubtitleEnable', {mediaId: id, enable: false}); return; }
+    media('setSubtitleEnable', {mediaId: id, enable: true}, function () {
+      setTimeout(function () {
+        if (embIndex !== n || mediaId !== id) return;
+        media('selectTrack', {mediaId: id, type: 'text', index: n}, function (r) {
+          log('file subtitle ' + n + (r && r.returnValue !== false ? ' on' : ' refused'));
+        });
+      }, 300);
+    });
+  }
+
   // --- the menu: Audio | Subtitles --------------------------------------------------------------------------------
 
   function menuRows() {
     if (menuTab === 'subs') {
-      var names = subNames(), rows = [{label: tr('Off'), on: subIndex < 0, pick: function () { item.subPicked = true; showSub(-1); setSubPref('off'); }}];
+      var names = subNames(), all = allSubs(), rows = [{label: tr('Off'), on: currentSub() < 0, pick: function () { item.subPicked = true; showSub(-1); setSubPref('off'); }}];
       for (var i = 0; i < names.length; i++) {
         (function (n) {
-          rows.push({label: names[n], on: subIndex === n, pick: function () { item.subPicked = true; showSub(n); setSubPref(langCode(item.subs[n].lang)); }});
+          rows.push({label: names[n], on: currentSub() === n, pick: function () { item.subPicked = true; pickAny(n); setSubPref(langCode(all[n].lang)); }});
         })(i);
       }
       return rows;
@@ -596,7 +739,8 @@
             meta: meta || (same ? saved.meta : null) || null,
             subs: params.subs || params.subtitles || (same ? saved.subs : null) || [],
             subsUrl: params.subsUrl || (same ? saved.subsUrl : null) || null,
-            sub: same && saved.sub !== undefined ? saved.sub : null, subPicked: !!(same && saved.subPicked)};
+            sub: same && saved.sub !== undefined ? saved.sub : null, subPicked: !!(same && saved.subPicked),
+            embSub: same && saved.embSub >= 0 ? saved.embSub : -1};
     if (typeof item.subs === 'string') { try { item.subs = JSON.parse(item.subs); } catch (x) { item.subs = []; } }
     if (params.subtitles && !params.subsUrl) item.subsUrl = null;   // the phone's list: each has its own address
     // What the phone knows the video as ({type, contentId, videoId}), so it can save the place in the account.
@@ -618,11 +762,13 @@
     paintIntro();
     layer.className = 'layer on';
     hideHud();
+    stopMedia();
     // The subtitles: the list kept with what's playing (a resume), else read from the Pi.
     if (item.subs.length || !item.subsUrl) chooseSub(); else { showSub(-1); loadSubList(chooseSub); }
     openFlag = true;
     startedAt = Date.now();
     v.src = item.url;
+    watchMedia();
     if (resumeAt > 5) {
       var jump = function () {
         v.removeEventListener('loadedmetadata', jump);
@@ -651,6 +797,7 @@
     subLoading = null;
     cues = [];
     subsEl.innerHTML = '';
+    stopMedia();
     layer.className = 'layer';
     intro.className = 'intro';
     log('closed');
@@ -706,7 +853,7 @@
     item.subsUrl = params.subsUrl;
     log('subtitles arrived');
     loadSubList(function () {
-      if (subIndex < 0 && !item.subPicked) showSub(defaultSub());   // not when you turned them off yourself
+      if (subIndex < 0 && embIndex < 0 && !item.subPicked) showSub(defaultSub());   // not when you turned them off yourself
       else paintInfo();
       if (menuOpen) paintMenu();
     });
@@ -742,18 +889,18 @@
   function trackInfo() {
     var list = openFlag ? tracks() : [], names = trackNames(), audio = [], subs = [];
     for (var i = 0; i < list.length; i++) audio.push({name: names[i], lang: langCode(list[i].language) || null, on: !!list[i].enabled});
-    var offered = (openFlag && item && item.subs) || [], snames = subNames();
-    for (var j = 0; j < offered.length; j++) subs.push({name: snames[j], lang: langCode(offered[j].lang) || offered[j].lang || null, on: subIndex === j});
+    var offered = openFlag && item ? allSubs() : [], snames = subNames();
+    for (var j = 0; j < offered.length; j++) subs.push({name: snames[j], lang: langCode(offered[j].lang) || offered[j].lang || null, on: currentSub() === j});
     return {audio: audio, subs: subs};
   }
 
   /** A subtitle by its place (-1: off), remembered as the language to show next time, as the TV's menu does. */
   function pickSub(n) {
     if (!openFlag || !item) return;
-    var list = item.subs || [];
+    var list = allSubs();
     if (n >= list.length) return;
     item.subPicked = true;
-    showSub(n);
+    pickAny(n);
     setSubPref(n < 0 ? 'off' : langCode(list[n].lang));
     if (menuOpen) paintMenu();
   }
