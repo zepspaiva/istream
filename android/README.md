@@ -17,11 +17,12 @@ on their own. The plan: https://claude.ai/artifact/4QFcURmQQCVnGSv8D2vrw1
 
 ```
 cd ~/Documents/istream && git pull
-cd android && ./gradlew installDebug
+cd android && ./gradlew installRelease
 ```
 
-Then open Couchwire on the tablet. Or press Run in Android Studio. A debug build stays installed until it's
-uninstalled, and installing a newer one over it keeps the app's data.
+Then open Couchwire on the tablet. `installRelease` is the optimised build (R8), much smoother than the debug
+build; it's signed with the Mac's debug key, so it and `installDebug` replace each other and keep the app's data.
+Use `installDebug` (or Run in Android Studio) when debugging. Either stays installed until it's uninstalled.
 
 Without the cable: Developer options › Wireless debugging › "Pair device with pairing code", then on the Mac
 `adb pair <ip>:<port>` and `adb connect <ip>:<port>`; `./gradlew installDebug` then works over Wi-Fi.

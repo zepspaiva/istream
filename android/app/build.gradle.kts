@@ -19,6 +19,17 @@ android {
         versionName = "0.1.0"
     }
 
+    buildTypes {
+        // The build to use day to day: optimised by R8, so scrolling is much smoother than the debug build. Signed
+        // with this Mac's debug key, so it installs over the debug build and keeps the data. Not for publishing.
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
