@@ -3,10 +3,14 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 17 and later ask before an app reaches devices on the home network (the TV). -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- No cloud backup or device transfer (allowBackup for Android 8 to 11, the rules for 12 and up): add-on
          addresses can hold personal keys, so they stay on this device. Settings will offer a backup file instead. -->
     <application
+        android:name=".CouchwireApplication"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"

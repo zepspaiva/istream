@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The TV's remote API is plain ws:// on port 3000, at an address only known at run time, and some add-ons and
+     streams are http://: cleartext stays allowed. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

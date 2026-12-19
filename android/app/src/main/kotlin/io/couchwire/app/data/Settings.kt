@@ -1,0 +1,54 @@
+package io.couchwire.app.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.first
+
+private val Context.settingsStore by preferencesDataStore(name = "settings")
+
+/** The TV in use and the app's settings, in the app's private storage (DataStore). */
+class Settings(private val context: Context) {
+    data class Tv(val ip: String?, val name: String?, val clientKey: String?, val macs: List<String>)
+
+    private object Key {
+        val tvIp = stringPreferencesKey("tvIP")
+        val tvName = stringPreferencesKey("tvName")
+        val tvClientKey = stringPreferencesKey("tvClientKey")
+        val tvMacs = stringPreferencesKey("tvMACs")
+        val quality = stringPreferencesKey("preferredQuality")
+    }
+
+    suspend fun tv(): Tv {
+        val prefs = context.settingsStore.data.first()
+        return Tv(
+            ip = prefs[Key.tvIp],
+            name = prefs[Key.tvName],
+            clientKey = prefs[Key.tvClientKey],
+            macs = prefs[Key.tvMacs]?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
+        )
+    }
+
+    /** A new TV: its address and name; the key and MACs of any other TV are forgotten. */
+    suspend fun useTv(ip: String, name: String?) = context.settingsStore.edit { prefs ->
+        if (prefs[Key.tvIp] != ip) {
+            prefs.remove(Key.tvClientKey)
+            prefs.remove(Key.tvMacs)
+        }
+        prefs[Key.tvIp] = ip
+        name?.let { prefs[Key.tvName] = it } ?: prefs.remove(Key.tvName)
+    }
+
+    suspend fun forgetTv() = context.settingsStore.edit { prefs ->
+        listOf(Key.tvIp, Key.tvName, Key.tvClientKey, Key.tvMacs).forEach { prefs.remove(it) }
+    }
+
+    suspend fun saveClientKey(key: String) = context.settingsStore.edit { it[Key.tvClientKey] = key }
+    suspend fun saveMacs(macs: List<String>) = context.settingsStore.edit { it[Key.tvMacs] = macs.joinToString(",") }
+
+    suspend fun quality(): String = context.settingsStore.data.first()[Key.quality] ?: "auto"
+    suspend fun saveQuality(quality: String) = context.settingsStore.edit { it[Key.quality] = quality }
+
+    suspend fun eraseAll() = context.settingsStore.edit { it.clear() }
+}
