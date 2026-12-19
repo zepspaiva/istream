@@ -22,14 +22,15 @@ import kotlinx.coroutines.launch
  */
 @UnstableApi
 class TvPlayer(private val model: AppModel) : SimpleBasePlayer(Looper.getMainLooper()) {
-    private val watcher: Job = model.scope.launch {
-        combine(model.tv.state, model.tv.status) { _, _ -> }.collect { invalidateState() }
-    }
-
     private val commands = Player.Commands.Builder().addAll(
         COMMAND_PLAY_PAUSE, COMMAND_STOP, COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, COMMAND_SEEK_BACK, COMMAND_SEEK_FORWARD,
         COMMAND_GET_CURRENT_MEDIA_ITEM, COMMAND_GET_METADATA, COMMAND_GET_TIMELINE,
     ).build()
+
+    // Declared after everything getState() reads: the app's scope runs this at once, inside the constructor.
+    private val watcher: Job = model.scope.launch {
+        combine(model.tv.state, model.tv.status) { _, _ -> }.collect { invalidateState() }
+    }
 
     override fun getState(): State {
         val builder = State.Builder()
