@@ -98,13 +98,9 @@ fun PlaybackBar(model: AppModel, openTitle: (Card) -> Unit, modifier: Modifier =
 
 @Composable
 private fun Bar(artwork: String?, onClick: (() -> Unit)? = null, content: @Composable RowScope.() -> Unit) {
-    Surface(
-        onClick = onClick ?: {},
-        enabled = onClick != null,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    FloatingSurface(
         shape = RoundedCornerShape(14.dp),
-        tonalElevation = 3.dp,
-        shadowElevation = 6.dp,
+        onClick = onClick,
         modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Row(

@@ -97,12 +97,7 @@ fun WhoIsWatching(model: AppModel, modifier: Modifier = Modifier) {
 @Composable
 fun FloatingWhoIsWatching(model: AppModel) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 3.dp,
-            shadowElevation = 6.dp,
-        ) {
+        FloatingSurface(shape = RoundedCornerShape(24.dp)) {
             WhoIsWatching(model, Modifier.padding(top = 10.dp, bottom = 8.dp))
         }
     }
@@ -177,9 +172,8 @@ fun RatingsFor(model: AppModel, contentId: String, type: String, name: String, p
 fun RatingPromptCard(model: AppModel, modifier: Modifier = Modifier) {
     val prompt by model.askRating.collectAsState()
     val p = prompt ?: return
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(14.dp),
-        shadowElevation = 6.dp, tonalElevation = 3.dp,
+    FloatingSurface(
+        shape = RoundedCornerShape(14.dp),
         modifier = modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -1,5 +1,6 @@
 package io.couchwire.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,10 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -34,3 +37,23 @@ fun EmptyState(icon: ImageVector, title: String, line: String) {
 
 fun Modifier.combinedClickableRow(onClick: () -> Unit, onLongClick: () -> Unit): Modifier =
     combinedClickable(onClick = onClick, onLongClick = onLongClick)
+
+/**
+ * A see-through floating panel (tabs, the playback bar, who's watching): the content shows through it. A hairline edge
+ * instead of a shadow, which would show through a translucent panel as a smudge.
+ */
+@Composable
+fun FloatingSurface(
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    val color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    if (onClick != null) {
+        Surface(onClick = onClick, shape = shape, color = color, border = border, modifier = modifier, content = content)
+    } else {
+        Surface(shape = shape, color = color, border = border, modifier = modifier, content = content)
+    }
+}
