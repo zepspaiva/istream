@@ -23,9 +23,6 @@ import io.couchwire.core.tv.TvConnection.Status
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** LG's own app for the aerial and cable channels. */
-const val LIVE_TV_APP = "com.webos.app.livetv"
-
 /**
  * The TV without its remote, shared by Home's TV card and the Remote page: whether it's on, its inputs, and the
  * buttons' actions (power, open an app or input, volume). One button works at a time.
@@ -130,12 +127,11 @@ fun TvVolumeRow(tv: TvControls) {
     }
 }
 
-/** What the TV can show: Couchwire, Live TV and its inputs, [columns] to a row; the one showing now is light. */
+/** What the TV can show: Couchwire and its inputs, [columns] to a row; the one showing now is light. */
 @Composable
 fun TvSources(tv: TvControls, columns: Int, limit: Int = Int.MAX_VALUE) {
     val sources = buildList {
         add(TvConnection.APP_ID to "Couchwire")
-        add(LIVE_TV_APP to "Live TV")
         tv.inputs.forEach { add(it.id to it.name) }
     }.take(limit)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

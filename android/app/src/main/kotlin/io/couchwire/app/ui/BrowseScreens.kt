@@ -32,6 +32,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -294,13 +295,16 @@ fun SearchBody(model: AppModel, state: SearchState, open: (Route) -> Unit) {
                 val series = shown(results.series)
                 val movies = shown(results.movies)
                 SearchFilters(genres, genre, state.sort, pickGenre = { state.genre = it }, pickSort = { state.sort = it })
+                // A gap under the pills that the titles scroll away under, not into.
+                Spacer(Modifier.height(14.dp))
                 if (series.isEmpty() && movies.isEmpty()) {
                     EmptyState(Icons.Outlined.Search, "No ${genre.orEmpty().lowercase()} results", "Try another genre.")
                     return@Column
                 }
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(160.dp), state = state.grid,
-                    contentPadding = PaddingValues(top = 16.dp, bottom = BottomBarRoom),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = BottomBarRoom),
+                    modifier = Modifier.clipToBounds(),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {

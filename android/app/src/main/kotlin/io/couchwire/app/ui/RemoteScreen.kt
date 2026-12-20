@@ -39,7 +39,7 @@ import kotlin.math.abs
 
 /**
  * Remote: what the TV plays, big (artwork, audio and subtitles, the place in it, pause and ±10 s, stop), the volume,
- * and the TV itself (power, Couchwire, Live TV, inputs). With nothing playing, the big card shows the TV's state and
+ * and the TV itself (power, Couchwire, inputs). With nothing playing, the big card shows the TV's state and
  * Continue watching.
  */
 @Composable
@@ -74,7 +74,7 @@ fun RemoteScreen(model: AppModel, openTitle: (Card) -> Unit, open: (Route) -> Un
 }
 
 @Composable
-private fun VolumeButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, quiet: Boolean = false, onClick: () -> Unit) {
+fun VolumeButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, quiet: Boolean = false, onClick: () -> Unit) {
     Surface(
         onClick = onClick, shape = RoundedCornerShape(26.dp), color = palette.inset,
         contentColor = if (quiet) palette.muted else palette.text,
@@ -234,7 +234,7 @@ private fun ColumnScope.Idle(model: AppModel, tv: TvControls, open: (Route) -> U
     }
 }
 
-private fun clock(seconds: Double): String {
+fun clock(seconds: Double): String {
     val total = seconds.toLong()
     val h = total / 3600
     val m = total / 60 % 60

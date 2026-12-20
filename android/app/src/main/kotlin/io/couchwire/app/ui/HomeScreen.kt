@@ -1,6 +1,10 @@
 package io.couchwire.app.ui
 
 import androidx.compose.foundation.background
+import io.couchwire.core.tv.TvConnection
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,7 +45,7 @@ import kotlinx.coroutines.delay
  * the person's own commands, from Settings › Home Assistant), Continue watching, the Music card and the TV card.
  */
 @Composable
-fun HomeScreen(model: AppModel, open: (Route) -> Unit, resume: (Resume) -> Unit, goToWatch: () -> Unit) {
+fun HomeScreen(model: AppModel, open: (Route) -> Unit, resume: (Resume) -> Unit, goToWatch: () -> Unit, goToRemote: () -> Unit) {
     val state by model.house.state.collectAsState()
     // The Echos' alarms and timers, and the routines' names, read again every minute while Home shows.
     LaunchedEffect(state.configured) {
@@ -74,7 +78,7 @@ fun HomeScreen(model: AppModel, open: (Route) -> Unit, resume: (Resume) -> Unit,
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 MusicCard(model, state.jamLink, open)
-                TvCard(model, Modifier.fillMaxWidth().weight(1f))
+                TvCard(model, goToRemote, Modifier.fillMaxWidth().weight(1f))
             }
         }
     }
@@ -251,13 +255,37 @@ fun ResumeTile(item: Resume, resume: (Resume) -> Unit, open: (Route) -> Unit, mo
 
 // MARK: TV
 
-/** The TV, short form: its state, on/off, volume, and Couchwire, Live TV and the first input. */
+/**
+ * The TV, short form: its state, on/off, what it plays (the artwork, big; a tap opens Remote), volume, and Couchwire
+ * and the first inputs.
+ */
 @Composable
-private fun TvCard(model: AppModel, modifier: Modifier = Modifier) {
+private fun TvCard(model: AppModel, goToRemote: () -> Unit, modifier: Modifier = Modifier) {
     val tv = rememberTvControls(model)
+    val player by model.tv.state.collectAsState()
+    val now = player?.takeIf { tv.status == TvConnection.Status.CONNECTED && it.isActive }
     CwCard(modifier, color = palette.darkCard, padding = 20.dp) {
         Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
             TvHeader(tv)
+            if (now != null) {
+                Box(
+                    Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp).heightIn(min = 90.dp)
+                        .clip(RoundedCornerShape(22.dp)).clickable(onClick = goToRemote),
+                    contentAlignment = Alignment.BottomStart,
+                ) {
+                    Artwork(now.artworkUrl, Modifier.fillMaxSize(), now.name)
+                    Column(
+                        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
+                            .padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 12.dp),
+                    ) {
+                        Text(now.name, fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 22.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            now.episodeLine ?: if (now.isPlaying) "Playing" else if (now.screen == "paused") "Paused" else "Starting",
+                            fontSize = 14.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 14.dp)) {
                 tv.problem?.let { Text(it, fontSize = 14.sp, color = palette.onDarkCardMuted, maxLines = 2) }
                 TvVolumeRow(tv)
