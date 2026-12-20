@@ -25,7 +25,7 @@ import java.util.UUID
 /**
  * The House tab: the person's Home Assistant (address and token from Settings) and the cards they set up in Settings,
  * in their order: Alexa routines from Home Assistant, and their own routines that send Alexa a text command. Each card
- * has their label, a group and a size. One tap runs one. An experiment, on its own branch.
+ * has their label, a group and a size. One tap runs one.
  */
 class HouseModel(private val scope: CoroutineScope, private val settings: Settings, private val http: OkHttpClient) {
     data class State(
