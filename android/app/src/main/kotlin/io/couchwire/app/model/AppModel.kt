@@ -73,8 +73,10 @@ class AppModel(context: Context) {
 
     /** The resting screen shows (the wall tablet's clock, weather and calendar, after a while without a touch). */
     val resting = MutableStateFlow(false)
-    /** Asks the screen to go to Home and leave the resting screen: something started playing. */
-    val showHome = MutableStateFlow(false)
+    /** Where the screen goes when something starts playing while the tablet rests or its screen is off. */
+    enum class WakeTo { HOME, REMOTE, MUSIC }
+    /** Asks the screen to leave the resting screen and go to [WakeTo]; null once done. */
+    val wakeTo = MutableStateFlow<WakeTo?>(null)
 
     /** The TV plays a video now (not paused, not on its start screen). */
     private val tvPlaying: StateFlow<Boolean> = combine(tv.state, tv.status) { player, status ->
@@ -127,15 +129,15 @@ class AppModel(context: Context) {
 
     /**
      * When the TV or Spotify starts playing (play after a pause counts; a blip, such as Spotify changing songs, doesn't),
-     * the wall shows Home: the screen turns on if it was off, the resting screen goes. Not when the person is using the
+     * the wall shows Remote (the TV) or Music (Spotify): the screen turns on if it was off, the resting screen goes. Not when the person is using the
      * tablet: they started it.
      */
     private fun wakeOnPlayback() {
-        watchStarts(tvPlaying, quietMs = 3_000, what = "TV")
-        watchStarts(musicPlaying, quietMs = 10_000, what = "Spotify")
+        watchStarts(tvPlaying, quietMs = 3_000, what = "TV", to = WakeTo.REMOTE)
+        watchStarts(musicPlaying, quietMs = 10_000, what = "Spotify", to = WakeTo.MUSIC)
     }
 
-    private fun watchStarts(playing: StateFlow<Boolean>, quietMs: Long, what: String) {
+    private fun watchStarts(playing: StateFlow<Boolean>, quietMs: Long, what: String, to: WakeTo) {
         val createdAt = android.os.SystemClock.elapsedRealtime()
         var was = false
         var stoppedAt = 0L
@@ -158,9 +160,9 @@ class AppModel(context: Context) {
                     inFront && screenOn && !resting.value -> "the tablet is in use"
                     else -> null
                 }
-                Log.i(TAG, "$what started playing (screen ${if (screenOn) "on" else "off"}, ${if (inFront) "in front" else "behind"}): " + (why?.let { "nothing to do, $it" } ?: "showing Home"))
+                Log.i(TAG, "$what started playing (screen ${if (screenOn) "on" else "off"}, ${if (inFront) "in front" else "behind"}): " + (why?.let { "nothing to do, $it" } ?: "showing ${to.name.lowercase()}"))
                 if (why != null) return@collect
-                showHome.value = true
+                wakeTo.value = to
                 if (!screenOn || !inFront) waker.wake()
             }
         }

@@ -194,13 +194,19 @@ fun MainScreen(model: AppModel) {
         current = Destination.HOME
         stacks.getValue(Destination.HOME).clear()
     }
-    // Something started playing while the tablet rested or its screen was off: Home.
-    val homeAsked by model.showHome.collectAsState()
-    LaunchedEffect(homeAsked) {
-        if (homeAsked) {
-            wake()
-            model.showHome.value = false
+    // Something started playing while the tablet rested or its screen was off: Remote for the TV, Music for Spotify.
+    val wakeTo by model.wakeTo.collectAsState()
+    LaunchedEffect(wakeTo) {
+        val to = wakeTo ?: return@LaunchedEffect
+        wake()
+        val destination = when (to) {
+            AppModel.WakeTo.HOME -> Destination.HOME
+            AppModel.WakeTo.REMOTE -> Destination.REMOTE
+            AppModel.WakeTo.MUSIC -> Destination.MUSIC
         }
+        current = destination
+        stacks.getValue(destination).clear()
+        model.wakeTo.value = null
     }
     BackHandler(enabled = resting, onBack = wake)
     // In the evening the resting screen turns the brightness down; waking gives the tablet's own back.

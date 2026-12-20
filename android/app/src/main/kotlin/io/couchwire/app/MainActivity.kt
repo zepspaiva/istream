@@ -123,11 +123,11 @@ class MainActivity : ComponentActivity() {
             model.spotify.finish(it)
             intent.data = null
         }
-        // Something started playing while the screen was off: light it and show Home.
+        // Something started playing while the screen was off: light it (the model already says where to go).
         if (intent?.getBooleanExtra(EXTRA_WAKE, false) == true) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) setTurnScreenOn(true)
             else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
-            model.showHome.value = true
+            if (model.wakeTo.value == null) model.wakeTo.value = AppModel.WakeTo.HOME
             intent.removeExtra(EXTRA_WAKE)
         }
         if (intent?.getBooleanExtra(EXTRA_NOW_PLAYING, false) == true) {

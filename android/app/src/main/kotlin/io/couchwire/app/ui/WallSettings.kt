@@ -70,8 +70,8 @@ fun RestingSettings(model: AppModel) {
         modifier = Modifier.selectable(state.awakeWhilePlaying, role = Role.Switch) { model.wall.setAwakeWhilePlaying(!state.awakeWhilePlaying) },
     )
     ListItem(
-        headlineContent = { Text("Show Home when something starts") },
-        supportingContent = { Text("When someone starts watching on the TV or plays music on Spotify, the screen turns on and shows Home.") },
+        headlineContent = { Text("Wake up when something starts") },
+        supportingContent = { Text("When someone starts watching on the TV or plays music on Spotify, the screen turns on and shows Remote or Music.") },
         trailingContent = { Switch(checked = state.wakeOnPlayback, onCheckedChange = null) },
         colors = ListItemDefaults.colors(containerColor = palette.ground),
         modifier = Modifier.selectable(state.wakeOnPlayback, role = Role.Switch) { model.wall.setWakeOnPlayback(!state.wakeOnPlayback) },

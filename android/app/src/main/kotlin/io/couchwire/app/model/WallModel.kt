@@ -54,7 +54,7 @@ class WallModel(private val scope: CoroutineScope, private val settings: Setting
         val dimAtNight: Boolean = true,
         /** No resting screen while the TV or Spotify plays, and the tablet's screen stays on. */
         val awakeWhilePlaying: Boolean = true,
-        /** When the TV or Spotify starts playing, the screen turns on (or the resting screen goes) and Home shows. */
+        /** When the TV or Spotify starts playing, the screen turns on (or the resting screen goes) and Remote or Music shows. */
         val wakeOnPlayback: Boolean = true,
         val place: Place? = null,
         /** The second clock's time zone (null: off) and its label. José's family is in Salvador, Bahia. */
