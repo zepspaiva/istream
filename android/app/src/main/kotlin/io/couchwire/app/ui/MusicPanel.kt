@@ -54,13 +54,18 @@ fun rememberMusic(model: AppModel): Pair<MusicModel.State, SpotifyAccount.State>
             kotlinx.coroutines.delay(15_000)
         }
     }
+    // Home's card and the resting screen's strip can both be up: Spotify is followed while either is.
     LifecycleResumeEffect(music) {
+        musicFollowers++
         music.start()
-        onPauseOrDispose { music.stop() }
+        onPauseOrDispose { if (--musicFollowers == 0) music.stop() }
     }
     val state by music.state.collectAsState()
     return state to account
 }
+
+/** How many shown places follow Spotify now. */
+private var musicFollowers = 0
 
 /** Where the music plays, in words: Spotify's speaker name when signed in, else what the tablet knows. */
 private fun where(now: MusicModel.NowPlaying, account: SpotifyAccount.State) = when {

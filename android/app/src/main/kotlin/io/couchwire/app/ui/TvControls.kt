@@ -34,13 +34,13 @@ class TvControls internal constructor(
     private val model: AppModel,
     private val scope: CoroutineScope,
     private val haptic: () -> Unit,
+    private val statusState: State<Status>,
+    private val powerState: State<TvConnection.Power>,
+    private val nameState: State<String?>,
 ) {
-    var status by mutableStateOf(Status.UNKNOWN)
-        internal set
-    var power by mutableStateOf(TvConnection.Power.UNKNOWN)
-        internal set
-    var name by mutableStateOf<String?>(null)
-        internal set
+    val status get() = statusState.value
+    val power get() = powerState.value
+    val name get() = nameState.value
     var inputs by mutableStateOf<List<TvInput>>(emptyList())
         internal set
     /** The button working now: "power", an app's id or an input's. */
@@ -92,10 +92,12 @@ class TvControls internal constructor(
 fun rememberTvControls(model: AppModel): TvControls {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    val controls = remember(model) { TvControls(model, scope) { haptics.performHapticFeedback(HapticFeedbackType.ContextClick) } }
-    controls.status = model.tv.status.collectAsState().value
-    controls.power = model.tv.power.collectAsState().value
-    controls.name = model.tvName.collectAsState().value
+    val status = model.tv.status.collectAsState()
+    val power = model.tv.power.collectAsState()
+    val name = model.tvName.collectAsState()
+    val controls = remember(model, status, power, name) {
+        TvControls(model, scope, { haptics.performHapticFeedback(HapticFeedbackType.ContextClick) }, status, power, name)
+    }
     val reachable = controls.reachable
     LaunchedEffect(reachable) {
         if (reachable) runCatching { model.tv.inputs() }.onSuccess { controls.inputs = it }
