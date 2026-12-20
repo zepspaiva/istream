@@ -49,7 +49,7 @@ fun FloatingSurface(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+    val color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
     val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     if (onClick != null) {
         Surface(onClick = onClick, shape = shape, color = color, border = border, modifier = modifier, content = content)
