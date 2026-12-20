@@ -25,6 +25,7 @@ final class Playback {
     private(set) var step = ""
     private(set) var artwork: URL?
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var guardTask: Task<Void, Never>?
 
     var isVisible: Bool { state != .idle }
 
@@ -33,6 +34,7 @@ final class Playback {
               streamUrl: String? = nil) {
         guard let app else { return }
         task?.cancel()
+        guardTask?.cancel()
         self.title = title
         self.subtitle = subtitle
         self.artwork = artwork
@@ -45,12 +47,14 @@ final class Playback {
         task = Task {
             do {
                 // The stream and the TV at the same time: the TV takes a few seconds to wake.
+                let waking = !tv.isReachable
                 async let prepared = content.playParams(type, videoId: videoId, streamUrl: streamUrl)
                 async let opened: Void = openTV(tv)
                 let (params, _, label) = try await prepared
                 if self.subtitle.isEmpty && !label.isEmpty { self.subtitle = label }
                 try await opened
                 try tv.play(params: params)
+                if waking { guardScreen(tv, params: params) }
                 state = .following
                 step = "Loading the stream"
                 try await follow(tv: tv, url: Playback.url(in: params))
@@ -78,6 +82,34 @@ final class Playback {
         }
         defer { watcher.cancel() }
         try await tv.openFreeMyTV()
+    }
+
+    /// Waking the TV can wake a console on HDMI too (HDMI-CEC: LG's SimpLink, the PlayStation's HDMI Device Link), and
+    /// the console then switches the TV to its own input, which hides Couchwire and closes its player. For a minute
+    /// after a wake, when an HDMI input takes the screen, open Couchwire again and send the video again (a few times
+    /// at most, so someone who really wants the console isn't fought for long).
+    private func guardScreen(_ tv: TVConnection, params: Data) {
+        guardTask?.cancel()
+        guardTask = Task { [weak self] in
+            let deadline = Date().addingTimeInterval(60)
+            var takebacks = 0
+            while !Task.isCancelled, Date() < deadline, takebacks < 3 {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, tv.isReachable, await tv.inputInFront() != nil else { continue }
+                takebacks += 1
+                if let self, self.state == .sending || self.state == .following {
+                    self.step = "Taking the TV back from the console"
+                }
+                do {
+                    try await tv.reclaim()
+                    guard !Task.isCancelled else { return }
+                    try tv.play(params: params)
+                    if let self, self.state == .following { self.step = "Loading the stream" }
+                } catch {
+                    continue
+                }
+            }
+        }
     }
 
     private static func url(in params: Data) -> String? {
@@ -120,6 +152,7 @@ final class Playback {
 
     func dismiss() {
         task?.cancel()
+        guardTask?.cancel()
         state = .idle
     }
 }

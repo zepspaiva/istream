@@ -489,6 +489,8 @@
   if (CONFIG.wallpaper) {
     $('wall').style.backgroundImage = 'url(' + CONFIG.wallpaper + ')';
     setClass(body, 'has-wall', true);
+  } else {
+    setClass(body, 'theme-art', true);
   }
 
   /** The focused pick's photo as the background: drawn tiny and stretched, it's already as soft as a heavy blur. */
@@ -1552,7 +1554,7 @@
     setClass(body, 'night', night);
     if (night === lastNight) return;
     lastNight = night;
-    document.documentElement.style.background = night ? '#0B0B0D' : '';
+    document.documentElement.style.background = night ? '#1C1511' : '';
     try { localStorage.setItem('fmtv.night', night ? 'true' : 'false'); } catch (e) {}   // for index.html, next start
   }
 
