@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -30,8 +31,8 @@ import io.couchwire.core.recommend.Recommender
 
 /**
  * For you: titles from the add-ons' trending lists that the people watching have reason to like (they share cast,
- * directors or writers with titles rated well), best first. Each row says why. Swipe a row left, or tap ×, to take it
- * off (for everyone watching).
+ * directors, writers or genres with titles rated well), best first. Each row says why. Swipe a row right to save it to
+ * the Library; left, or tap ×, to take it off (for everyone watching).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,7 +86,15 @@ fun ForYouScreen(model: AppModel, open: (Route) -> Unit) {
                         PickRow(
                             pick, names,
                             open = { open(Route.Title(pick.card)) },
-                            dismiss = { model.recommendations.dismiss(pick.card.id) },
+                            dismiss = {
+                                model.recommendations.dismiss(pick.card.id)
+                                model.notify("${pick.card.name} hidden from For you")
+                            },
+                            save = {
+                                // Saved: it's in the Library now, so it leaves For you.
+                                model.addToLibrary(pick.card)
+                                model.recommendations.dismiss(pick.card.id)
+                            },
                             modifier = Modifier.animateItem(),
                         )
                     }
@@ -103,24 +112,34 @@ private fun PickRow(
     names: Map<String, String>,
     open: () -> Unit,
     dismiss: () -> Unit,
+    save: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state = rememberSwipeToDismissBoxState()
     SwipeToDismissBox(
         state = state,
-        enableDismissFromStartToEnd = false,
-        onDismiss = { dismiss() },
+        onDismiss = { direction -> if (direction == SwipeToDismissBoxValue.StartToEnd) save() else dismiss() },
         modifier = modifier,
         backgroundContent = {
+            // Right: into the Library. Left: not interested.
+            val saving = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            val colors = MaterialTheme.colorScheme
+            val container = if (saving) colors.primaryContainer else colors.errorContainer
+            val content = if (saving) colors.onPrimaryContainer else colors.onErrorContainer
             Row(
-                Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.errorContainer)
-                    .padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.End,
+                Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(container).padding(horizontal = 24.dp),
+                horizontalArrangement = if (saving) Arrangement.Start else Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Not interested", color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.width(10.dp))
-                Icon(Icons.Outlined.VisibilityOff, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                if (saving) {
+                    Icon(Icons.Outlined.BookmarkAdd, contentDescription = null, tint = content)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Add to Library", color = content, style = MaterialTheme.typography.titleMedium)
+                } else {
+                    Text("Not interested", color = content, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.width(10.dp))
+                    Icon(Icons.Outlined.VisibilityOff, contentDescription = null, tint = content)
+                }
             }
         },
     ) {

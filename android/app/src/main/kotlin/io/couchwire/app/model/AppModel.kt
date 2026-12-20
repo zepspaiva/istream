@@ -1,5 +1,9 @@
 package io.couchwire.app.model
 
+import io.couchwire.core.model.Card
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.OptIn
@@ -230,6 +234,28 @@ class AppModel(context: Context) {
             if (stars <= 0) taste.clearRating(profileId, contentId)
             else taste.rate(listOf(Rating(profileId, contentId, type, stars, "stars", name, poster)))
             refreshRecommendations()
+            val who = taste.profiles.value.firstOrNull { it.id == profileId }?.name
+            notify(
+                if (stars <= 0) "Rating of $name cleared" + (who?.let { " for $it" } ?: "")
+                else "$name rated ${"★".repeat(stars)}" + (who?.let { " by $it" } ?: ""),
+            )
+        }
+    }
+
+    private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    /** Short notes on what just happened ("The Matrix added to the Library"), shown at the top for a moment. */
+    val notices: SharedFlow<String> = _notices.asSharedFlow()
+
+    fun notify(text: String) {
+        _notices.tryEmit(text)
+    }
+
+    /** Saves a title to the Library (for everyone watching) and says so. */
+    fun addToLibrary(card: Card) {
+        scope.launch {
+            runCatching { content.addToLibrary(card) }
+                .onSuccess { notify("${card.name} added to the Library") }
+                .onFailure { notify("Couldn't add ${card.name}: ${it.message}") }
         }
     }
 

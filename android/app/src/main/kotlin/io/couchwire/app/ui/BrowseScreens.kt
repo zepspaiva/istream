@@ -38,6 +38,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -67,8 +69,9 @@ class SearchState {
     /** Only results in this genre (null: all). */
     var genre by mutableStateOf<String?>(null)
     var sort by mutableStateOf(SearchSort.IMDB)
-    /** Bumped by a second tap on the Search tab: the field takes focus (and the keyboard comes up). */
+    /** Bumped by a second tap on the Search tab: the field takes focus (keyboard up), or gives it up (keyboard down). */
     var focusAsked by mutableIntStateOf(0)
+    var focused by mutableStateOf(false)
     var results by mutableStateOf<SearchResults?>(null)
     var error by mutableStateOf<String?>(null)
     val grid = LazyGridState()
@@ -285,7 +288,11 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
     }
     // The filters come first; the field takes focus on a tap, or on a second tap on the Search tab.
     val focus = remember { FocusRequester() }
-    LaunchedEffect(state.focusAsked) { if (state.focusAsked > 0) focus.requestFocus() }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(state.focusAsked) {
+        if (state.focusAsked == 0) return@LaunchedEffect
+        if (state.focused) focusManager.clearFocus() else focus.requestFocus()
+    }
     val recent by model.recentSearches.collectAsState()
     // Opening a result keeps the search for next time.
     val openResult: (Card) -> Unit = { card ->
@@ -307,7 +314,7 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { model.rememberSearch(state.text) }),
-            modifier = Modifier.fillMaxWidth().padding(16.dp).focusRequester(focus),
+            modifier = Modifier.fillMaxWidth().padding(16.dp).focusRequester(focus).onFocusChanged { state.focused = it.isFocused },
         )
         val results = state.results
         when {
@@ -444,11 +451,11 @@ private val RECENT_ROW_ROOM = 56.dp
 
 // MARK: Library
 
-/** The Library's sections: what's saved, then what was rated, best first. */
+/** The Library's sections: what's saved and not yet rated, then what was rated, best first. */
 private data class LibrarySections(val saved: List<Card>, val rated: List<Pair<Int, List<Card>>>)
 
 /**
- * Saved titles, then rated ones grouped by stars (5 first). The profile pills filter both: saved by any of them, and
+ * Saved titles not rated yet ("To watch"), then rated ones grouped by stars (5 first). The profile pills filter both: saved by any of them, and
  * rated by all of them (each title under the lowest of their stars). It starts on the people watching.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -474,7 +481,9 @@ fun LibraryScreen(model: AppModel, open: (Route) -> Unit) {
             .groupBy({ it.first }, { it.second })
             .toSortedMap(reverseOrder())
             .map { (stars, cards) -> stars to cards.sortedBy { it.name.lowercase() } }
-        sections = LibrarySections(saved, rated)
+        // To watch: saved and not yet rated (by the picked profiles); rated ones are in the groups below.
+        val ratedIds = rated.flatMap { (_, cards) -> cards.map { it.id } }.toSet()
+        sections = LibrarySections(saved.filter { it.id !in ratedIds }, rated)
     }
     // No top bar: when there's more than one profile, whose stars to show is a row of pills above the grid.
     Scaffold { padding ->
@@ -506,7 +515,7 @@ fun LibraryScreen(model: AppModel, open: (Route) -> Unit) {
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     if (shown.saved.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "saved") { SectionTitle("Saved") }
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "saved") { SectionTitle("To watch") }
                         items(shown.saved, key = { "saved:${it.id}" }) { card -> PosterView(card) { open(Route.Title(card)) } }
                     }
                     for ((stars, cards) in shown.rated) {

@@ -48,6 +48,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.platform.LocalView
 import io.couchwire.app.model.AppModel
 import io.couchwire.core.model.Resume
+import kotlinx.coroutines.launch
 
 private enum class Destination(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Outlined.Home),
@@ -135,6 +136,14 @@ fun MainScreen(model: AppModel) {
         current = Destination.TV
         stacks.getValue(Destination.TV).clear()
     }
+    val notices = remember { SnackbarHostState() }
+    LaunchedEffect(model) {
+        model.notices.collect { text ->
+            // The newest replaces the one showing, so a quick run of actions doesn't queue up.
+            notices.currentSnackbarData?.dismiss()
+            launch { notices.showSnackbar(text, withDismissAction = true, duration = SnackbarDuration.Short) }
+        }
+    }
     val nowPlayingAsked by model.showNowPlaying.collectAsState()
     LaunchedEffect(nowPlayingAsked) {
         if (nowPlayingAsked) {
@@ -160,6 +169,8 @@ fun MainScreen(model: AppModel) {
                 }
             }
             RatingPromptCard(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            // What just happened ("The Matrix added to the Library"), for a moment at the top.
+            SnackbarHost(notices, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp).widthIn(max = 560.dp))
         }
         // The sidebar stays on every screen, title pages included.
         Sidebar(model, open = open, goToTv = goToTv, back = if (stack.isEmpty()) null else back, tabs = { FloatingTabs(current, select, forYouCount) })

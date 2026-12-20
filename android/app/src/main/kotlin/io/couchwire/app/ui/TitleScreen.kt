@@ -112,6 +112,7 @@ fun TitleScreen(model: AppModel, card: Card, open: (Route) -> Unit, onBack: () -
         haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
         scope.launch {
             runCatching { if (adding) model.content.addToLibrary(t.card) else model.content.removeFromLibrary(t.id) }
+                .onSuccess { model.notify(if (adding) "${t.name} added to the Library" else "${t.name} removed from the Library") }
                 .onFailure { inLibrary = !adding; error = it.message }
         }
     }
