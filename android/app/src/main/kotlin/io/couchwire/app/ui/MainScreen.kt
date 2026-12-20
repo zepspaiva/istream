@@ -126,12 +126,8 @@ fun MainScreen(model: AppModel) {
     }
 
     val select: (Destination) -> Unit = { destination ->
-        // Tapping the open one again goes back to its top; on Watch's top, it starts typing a search.
-        when {
-            current != destination -> current = destination
-            destination == Destination.WATCH && stacks.getValue(destination).isEmpty() -> watch.search.focusAsked++
-            else -> stacks.getValue(destination).clear()
-        }
+        // Tapping the open one again goes back to its top.
+        if (current != destination) current = destination else stacks.getValue(destination).clear()
     }
     // Sending something to the TV is the main thing going on: it shows as a popup in the middle until it plays (or the
     // person tucks it away), then carries on in the sidebar.
