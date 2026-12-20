@@ -28,6 +28,7 @@ class ScreenWaker(context: Context) {
     val needsScreenAccess: Boolean get() = Build.VERSION.SDK_INT >= 34
 
     fun wake() {
+        Log.i(TAG, "waking the screen (come to front allowed: $canComeToFront)")
         // Lights the screen for a few seconds; the activity, asking to turn the screen on, keeps it lit.
         runCatching {
             @Suppress("DEPRECATION")

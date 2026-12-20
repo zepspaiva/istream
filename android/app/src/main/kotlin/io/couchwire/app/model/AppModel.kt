@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
 
 const val TAG = "Couchwire"
 const val MAX_RECENT_SEARCHES = 10
@@ -75,11 +76,17 @@ class AppModel(context: Context) {
     /** Asks the screen to go to Home and leave the resting screen: something started playing. */
     val showHome = MutableStateFlow(false)
 
-    /** The TV plays a video (or is paused in one), or Spotify plays. */
-    val playingAnything: StateFlow<Boolean> = combine(tv.state, tv.status, music.state) { player, status, music ->
-        (status == TvConnection.Status.CONNECTED && player?.isActive == true) ||
-            (music as? MusicModel.State.Playing)?.now?.playing == true
+    /** The TV plays a video now (not paused, not on its start screen). */
+    private val tvPlaying: StateFlow<Boolean> = combine(tv.state, tv.status) { player, status ->
+        status == TvConnection.Status.CONNECTED && player?.isPlaying == true
     }.stateIn(scope, SharingStarted.Eagerly, false)
+    /** Spotify plays now. */
+    private val musicPlaying: StateFlow<Boolean> = music.state.map { (it as? MusicModel.State.Playing)?.now?.playing == true }
+        .stateIn(scope, SharingStarted.Eagerly, false)
+
+    /** The TV or Spotify plays now (a paused video doesn't count). */
+    val playingAnything: StateFlow<Boolean> = combine(tvPlaying, musicPlaying) { a, b -> a || b }
+        .stateIn(scope, SharingStarted.Eagerly, false)
 
     /** Now Playing is open (from the playback bar or the notification). */
     val showNowPlaying = MutableStateFlow(false)
@@ -119,31 +126,40 @@ class AppModel(context: Context) {
     }
 
     /**
-     * When the TV or Spotify starts playing (after at least 20 s of nothing, so a song change or a pause doesn't
-     * count), the wall shows Home: the screen turns on if it was off, the resting screen goes. Not when the person is
-     * using the tablet: they started it.
+     * When the TV or Spotify starts playing (play after a pause counts; a blip, such as Spotify changing songs, doesn't),
+     * the wall shows Home: the screen turns on if it was off, the resting screen goes. Not when the person is using the
+     * tablet: they started it.
      */
     private fun wakeOnPlayback() {
+        watchStarts(tvPlaying, quietMs = 3_000, what = "TV")
+        watchStarts(musicPlaying, quietMs = 10_000, what = "Spotify")
+    }
+
+    private fun watchStarts(playing: StateFlow<Boolean>, quietMs: Long, what: String) {
         val createdAt = android.os.SystemClock.elapsedRealtime()
-        var wasPlaying = false
+        var was = false
         var stoppedAt = 0L
         scope.launch {
-            playingAnything.collect { playing ->
+            playing.collect { now ->
                 val clock = android.os.SystemClock.elapsedRealtime()
-                if (!playing) {
-                    if (wasPlaying) stoppedAt = clock
-                    wasPlaying = false
+                if (!now) {
+                    if (was) stoppedAt = clock
+                    was = false
                     return@collect
                 }
-                if (wasPlaying) return@collect
-                wasPlaying = true
-                if (stoppedAt != 0L && clock - stoppedAt < 20_000) return@collect
-                // Already playing when the app started: not a start.
-                if (clock - createdAt < 8_000) return@collect
-                if (!wall.state.value.wakeOnPlayback) return@collect
+                if (was) return@collect
+                was = true
                 val screenOn = waker.screenOn
-                if (inFront && screenOn && !resting.value) return@collect
-                Log.i(TAG, "playback started: showing Home")
+                val why = when {
+                    stoppedAt != 0L && clock - stoppedAt < quietMs -> "a blip"
+                    // Already playing when the app started: not a start.
+                    clock - createdAt < 8_000 -> "playing at start"
+                    !wall.state.value.wakeOnPlayback -> "turned off in Settings"
+                    inFront && screenOn && !resting.value -> "the tablet is in use"
+                    else -> null
+                }
+                Log.i(TAG, "$what started playing (screen ${if (screenOn) "on" else "off"}, ${if (inFront) "in front" else "behind"}): " + (why?.let { "nothing to do, $it" } ?: "showing Home"))
+                if (why != null) return@collect
                 showHome.value = true
                 if (!screenOn || !inFront) waker.wake()
             }
