@@ -390,6 +390,9 @@ class AppModel(context: Context) {
         }
         tv.start()
         if (tv.nowPlaying != null) startPlaybackService()
+        // For you, in case it couldn't load at start (no network yet).
+        val all = taste.profiles.value.map { it.id }
+        recommendations.refreshIfEmpty(_watching.value.filter { it in all }.ifEmpty { all })
     }
 
     /** The TV's place is kept every 30 s while playing, and when it pauses or stops. */
