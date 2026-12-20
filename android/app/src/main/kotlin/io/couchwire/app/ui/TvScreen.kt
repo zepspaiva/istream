@@ -1,12 +1,7 @@
 package io.couchwire.app.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -17,30 +12,15 @@ import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Tv
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.couchwire.app.model.AppModel
 import io.couchwire.core.model.TvInput
@@ -48,8 +28,10 @@ import io.couchwire.core.tv.TvConnection
 import io.couchwire.core.tv.TvConnection.Status
 import kotlinx.coroutines.launch
 
-/** The TV without its remote: what it's doing, its consoles, volume, on and off. Mirrors ios/Couchwire/Views/TVView.swift. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * The TV without its remote, as a few big buttons that fill the screen: on/off, Couchwire, volume, and the TV's inputs
+ * (consoles and the like). Made to be used at a glance from the couch. Mirrors ios/Couchwire/Views/TVView.swift.
+ */
 @Composable
 fun TvScreen(model: AppModel) {
     val tv = model.tv
@@ -68,6 +50,7 @@ fun TvScreen(model: AppModel) {
     }
 
     fun run(key: String, action: suspend (TvConnection) -> Unit) {
+        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
         busy = key
         scope.launch {
             message = runCatching { action(tv) }.exceptionOrNull()?.message
@@ -80,84 +63,58 @@ fun TvScreen(model: AppModel) {
         it.launch(target)
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("TV") }) }) { padding ->
-        LazyColumn(
-            modifier = Modifier.padding(padding).fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            item {
-                Section {
-                    ListItem(
-                        leadingContent = {
-                            Icon(
-                                if (reachable) Icons.Filled.Tv else Icons.Outlined.Tv, contentDescription = null,
-                                tint = if (reachable) Accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        headlineContent = { Text(name ?: "LG TV") },
-                        supportingContent = { Text(statusText(status, power)) },
-                    )
-                    if (!reachable) {
-                        ActionRow("Turn on the TV", Icons.Outlined.PowerSettingsNew, busy == "on", enabled = busy == null) {
-                            run("on") { it.turnOn() }
-                        }
-                    }
-                }
+    fun volume(change: TvConnection.Volume) {
+        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+        scope.launch { runCatching { tv.volume(change) } }
+    }
+
+    // Room on the right for the floating tabs, and at the bottom for the playback bar.
+    Column(
+        Modifier.fillMaxSize().systemBarsPadding().padding(start = 20.dp, top = 16.dp, end = 104.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (reachable) Icons.Filled.Tv else Icons.Outlined.Tv, contentDescription = null, modifier = Modifier.size(32.dp),
+                tint = if (reachable) Accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name ?: "LG TV", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(statusText(status, power), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            item {
-                Section("Watch") {
-                    for (input in inputs) {
-                        ActionRow(input.name, inputIcon(input.name), busy == input.id, enabled = busy == null) {
-                            launchTarget(input.id)
-                        }
-                    }
-                    ActionRow("Couchwire on the TV", Icons.Filled.Apps, busy == TvConnection.APP_ID, enabled = busy == null) {
-                        launchTarget(TvConnection.APP_ID)
-                    }
-                }
-            }
-            item {
-                Section("Volume") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                    ) {
-                        VolumeButton(Icons.AutoMirrored.Filled.VolumeDown, "Volume down") {
-                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                            scope.launch { runCatching { tv.volume(TvConnection.Volume.DOWN) } }
-                        }
-                        VolumeButton(Icons.AutoMirrored.Filled.VolumeOff, "Mute") {
-                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                            scope.launch { runCatching { tv.volume(TvConnection.Volume.MUTE) } }
-                        }
-                        VolumeButton(Icons.AutoMirrored.Filled.VolumeUp, "Volume up") {
-                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                            scope.launch { runCatching { tv.volume(TvConnection.Volume.UP) } }
-                        }
-                    }
-                }
-            }
+            TextButton(onClick = { model.forgetTv() }) { Text("Use another TV") }
+        }
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (reachable) {
-                item {
-                    Section {
-                        ActionRow("Turn off the TV", Icons.Outlined.PowerSettingsNew, busy == "off", enabled = busy == null) {
-                            run("off") { it.turnOff() }
-                        }
+                BigButton("Turn off", Icons.Outlined.PowerSettingsNew, busy == "off", busy == null, Modifier.weight(1f), danger = true) {
+                    run("off") { it.turnOff() }
+                }
+            } else {
+                BigButton("Turn on", Icons.Outlined.PowerSettingsNew, busy == "on", busy == null, Modifier.weight(1f), primary = true) {
+                    run("on") { it.turnOn() }
+                }
+            }
+            BigButton("Couchwire", Icons.Filled.Apps, busy == TvConnection.APP_ID, busy == null, Modifier.weight(1f)) {
+                launchTarget(TvConnection.APP_ID)
+            }
+        }
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            BigButton("Quieter", Icons.AutoMirrored.Filled.VolumeDown, false, true, Modifier.weight(1f)) { volume(TvConnection.Volume.DOWN) }
+            BigButton("Mute", Icons.AutoMirrored.Filled.VolumeOff, false, true, Modifier.weight(1f)) { volume(TvConnection.Volume.MUTE) }
+            BigButton("Louder", Icons.AutoMirrored.Filled.VolumeUp, false, true, Modifier.weight(1f)) { volume(TvConnection.Volume.UP) }
+        }
+        // The inputs, three to a row.
+        for (row in inputs.chunked(3)) {
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                for (input in row) {
+                    BigButton(input.name, inputIcon(input.name), busy == input.id, busy == null, Modifier.weight(1f)) {
+                        launchTarget(input.id)
                     }
                 }
-            }
-            message?.let { text ->
-                item {
-                    Text(
-                        text, color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp),
-                    )
-                }
-            }
-            item {
-                TextButton(onClick = { model.forgetTv() }, modifier = Modifier.padding(16.dp)) {
-                    Text("Use another TV")
-                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -178,33 +135,49 @@ private fun inputIcon(name: String): ImageVector {
     else Icons.Filled.Cable
 }
 
+/** One of the TV page's big buttons: an icon and a word, filling its share of the screen. */
 @Composable
-private fun Section(title: String? = null, content: @Composable () -> Unit) {
-    androidx.compose.foundation.layout.Column(modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(top = 8.dp)) {
-        if (title != null) {
-            Text(
-                title, style = MaterialTheme.typography.titleSmall, color = Accent,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-        }
-        content()
-        HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+private fun BigButton(
+    label: String,
+    icon: ImageVector,
+    busy: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val container = when {
+        primary -> colors.primaryContainer
+        danger -> colors.errorContainer
+        else -> colors.surfaceContainerHigh
     }
-}
-
-@Composable
-private fun ActionRow(label: String, icon: ImageVector, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(label) },
-        leadingContent = { Icon(icon, contentDescription = null) },
-        trailingContent = { if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) },
-        modifier = if (enabled) Modifier.clickableRow(onClick) else Modifier,
-    )
-}
-
-@Composable
-private fun VolumeButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(64.dp)) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(28.dp))
+    val content = when {
+        primary -> colors.onPrimaryContainer
+        danger -> colors.onErrorContainer
+        else -> colors.onSurface
+    }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(28.dp),
+        color = container,
+        contentColor = content,
+        modifier = modifier.fillMaxHeight(),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(12.dp),
+        ) {
+            if (busy) {
+                CircularProgressIndicator(Modifier.size(48.dp), color = content, strokeWidth = 3.dp)
+            } else {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(56.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(label, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }

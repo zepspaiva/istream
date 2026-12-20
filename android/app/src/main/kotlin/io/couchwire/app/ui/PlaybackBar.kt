@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
@@ -27,6 +29,7 @@ import io.couchwire.core.model.Card
 import io.couchwire.core.model.MediaType
 import io.couchwire.core.tv.PlayerState
 import io.couchwire.core.tv.TvConnection
+import kotlinx.coroutines.launch
 
 /**
  * Above the content: what's being sent to the TV, then what the TV is playing. Mirrors PlaybackBar in Components.swift.
@@ -38,6 +41,11 @@ fun PlaybackBar(model: AppModel, openTitle: (Card) -> Unit, modifier: Modifier =
     val player by model.tv.state.collectAsState()
     val status by model.tv.status.collectAsState()
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    fun volume(change: TvConnection.Volume) {
+        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+        scope.launch { runCatching { model.tv.volume(change) } }
+    }
     val now = player?.takeIf { status == TvConnection.Status.CONNECTED && it.isActive }
 
     val shown: Any? = if (sending.isVisible) sending else now
@@ -77,6 +85,12 @@ fun PlaybackBar(model: AppModel, openTitle: (Card) -> Unit, modifier: Modifier =
                         Icon(Icons.Outlined.Info, contentDescription = "About this title", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                IconButton(onClick = { volume(TvConnection.Volume.DOWN) }) {
+                    Icon(Icons.AutoMirrored.Filled.VolumeDown, contentDescription = "Volume down")
+                }
+                IconButton(onClick = { volume(TvConnection.Volume.UP) }) {
+                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Volume up")
+                }
                 if (target.screen == "intro") {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                 } else {
@@ -106,9 +120,10 @@ private fun Bar(artwork: String?, onClick: (() -> Unit)? = null, content: @Compo
         Row(
             modifier = Modifier.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Artwork(artwork, Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)))
+            Spacer(Modifier.width(8.dp))
             content()
         }
     }

@@ -1,11 +1,12 @@
 package io.couchwire.app.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,57 +53,62 @@ fun ProfileAvatar(profile: Profile, modifier: Modifier = Modifier, size: Dp = 40
     }
 }
 
-/** Who's watching: tap to put people on or off the couch; several at once. At the top of Home. */
+/**
+ * Who's watching, in Home's header: one pill per profile (filled when they're on the couch; tap to toggle, several at
+ * once) and a + to add someone.
+ */
 @Composable
-fun WhoIsWatching(model: AppModel, modifier: Modifier = Modifier) {
+fun WhoIsWatchingHeader(model: AppModel) {
     val profiles by model.taste.profiles.collectAsState()
     val watching by model.watching.collectAsState()
     var adding by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            if (profiles.isEmpty()) "Who's watching? Add yourself to rate titles and get suggestions."
-            else "Who's watching",
-            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(profiles, key = { it.id }) { profile ->
-                val on = profile.id in watching
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(64.dp).clickable {
-                        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                        model.toggleWatching(profile.id)
-                    },
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Who's watching", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(4.dp))
+        profiles.forEach { profile ->
+            val on = profile.id in watching
+            val fill by animateColorAsState(
+                if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, label = "who",
+            )
+            Surface(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    model.toggleWatching(profile.id)
+                },
+                shape = CircleShape,
+                color = fill,
+                border = if (on) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.semantics { selected = on },
+            ) {
+                Row(
+                    Modifier.padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ProfileAvatar(profile, size = 48.dp, on = on)
-                    Text(profile.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                    ProfileAvatar(profile, size = 30.dp, on = on)
+                    Text(
+                        profile.name, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                        color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
-            item {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(64.dp).clickable { adding = true }) {
-                    Box(
-                        Modifier.size(48.dp).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Filled.Add, contentDescription = null) }
-                    Text("Add", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        }
+        if (profiles.isEmpty()) {
+            TextButton(onClick = { adding = true }) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Add yourself")
             }
+        } else {
+            IconButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, contentDescription = "Add a profile") }
         }
     }
     if (adding) NameDialog("Add a profile", "") { name -> adding = false; name?.let(model::addProfile) }
-}
-
-/** Who's watching, as a floating card that rows scroll under (Home's sticky header). */
-@Composable
-fun FloatingWhoIsWatching(model: AppModel) {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        FloatingSurface(shape = RoundedCornerShape(24.dp)) {
-            WhoIsWatching(model, Modifier.padding(top = 10.dp, bottom = 8.dp))
-        }
-    }
 }
 
 /** A name, typed: done(name), or done(null) when cancelled. */

@@ -1,6 +1,5 @@
 package io.couchwire.app.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -30,6 +29,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,7 +59,7 @@ class SearchState {
 
 // MARK: Home
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(model: AppModel, state: HomeState, open: (Route) -> Unit, resume: (Resume) -> Unit) {
     var refreshing by remember { mutableStateOf(false) }
@@ -83,7 +84,7 @@ fun HomeScreen(model: AppModel, state: HomeState, open: (Route) -> Unit, resume:
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text("Home") },
+            title = { WhoIsWatchingHeader(model) },
             actions = {
                 IconButton(onClick = { open(Route.Addons) }) { Icon(Icons.Outlined.Extension, contentDescription = "Add-ons") }
                 IconButton(onClick = { open(Route.Settings) }) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
@@ -101,8 +102,6 @@ fun HomeScreen(model: AppModel, state: HomeState, open: (Route) -> Unit, resume:
                     verticalArrangement = Arrangement.spacedBy(28.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    // Stays at the top as the rows scroll under it.
-                    stickyHeader(key = "who") { FloatingWhoIsWatching(model) }
                     if (home.continueWatching.isNotEmpty()) {
                         item { ContinueRow(home.continueWatching, resume) { open(Route.Title(it.card)) } }
                     }
@@ -276,12 +275,15 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
             .onFailure { state.error = it.message }
         searching = false
     }
+    // Straight to typing: the empty field takes focus (and the keyboard comes up) when the tab opens.
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (state.text.isEmpty()) focus.requestFocus() }
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         OutlinedTextField(
             value = state.text, onValueChange = { state.text = it }, singleLine = true,
             placeholder = { Text("Movies and series") },
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp).focusRequester(focus),
         )
         val results = state.results
         when {
