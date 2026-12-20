@@ -65,8 +65,7 @@ class WatchState {
 
 /**
  * Watch: the search field and who's watching at the top; then the shelves For you, Continue, Library, To watch and
- * Browse, with Tonight's pick (the best suggestion for the people watching) on the right of For you. Typing a search
- * shows its results in their place.
+ * Browse. Typing a search shows its results in their place.
  */
 @Composable
 fun WatchScreen(model: AppModel, state: WatchState, open: (Route) -> Unit, resume: (Resume) -> Unit) {
@@ -93,7 +92,6 @@ fun WatchScreen(model: AppModel, state: WatchState, open: (Route) -> Unit, resum
         }
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             val picks by model.recommendations.picks.collectAsState()
-            val pick = picks?.firstOrNull()
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(
                     Modifier.horizontalScrollIfNeeded().semantics { role = Role.Tab },
@@ -109,7 +107,7 @@ fun WatchScreen(model: AppModel, state: WatchState, open: (Route) -> Unit, resum
                 }
                 Box(Modifier.weight(1f)) {
                     when (state.shelf) {
-                        Shelf.FOR_YOU -> ForYouShelf(model, picks?.drop(if (pick != null) 1 else 0), open)
+                        Shelf.FOR_YOU -> ForYouShelf(model, picks, open)
                         Shelf.CONTINUE -> ContinueShelf(model, resume, open)
                         Shelf.LIBRARY -> LibraryScreen(model, open, saved = false)
                         Shelf.TO_WATCH -> LibraryScreen(model, open, saved = true)
@@ -117,8 +115,6 @@ fun WatchScreen(model: AppModel, state: WatchState, open: (Route) -> Unit, resum
                     }
                 }
             }
-            // On the right, and only on For you: the other shelves get the whole width, and the pills stay put.
-            if (pick != null && state.shelf == Shelf.FOR_YOU) TonightsPick(model, pick, open, Modifier.width(388.dp).fillMaxHeight())
         }
     }
 }
@@ -188,63 +184,7 @@ private fun WhoIsWatching(model: AppModel) {
     }
 }
 
-/** The best suggestion, big, on the dark card: why it was picked, Play on TV, save, not interested. */
-@Composable
-private fun TonightsPick(model: AppModel, pick: Recommender.Pick, open: (Route) -> Unit, modifier: Modifier) {
-    val card = pick.card
-    val profiles by model.taste.profiles.collectAsState()
-    val names = profiles.associate { it.id to it.name }
-    CwCard(modifier, color = palette.darkCard, padding = 12.dp, onClick = { open(Route.Title(card)) }) {
-        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(24.dp))) {
-            Artwork(card.backgroundUrl ?: card.posterUrl, Modifier.fillMaxSize(), card.name)
-            Text(
-                "Tonight's pick", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.text,
-                modifier = Modifier.padding(14.dp).clip(RoundedCornerShape(16.dp)).background(palette.card).padding(horizontal = 14.dp, vertical = 7.dp),
-            )
-        }
-        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(card.name, fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 34.sp, lineHeight = 36.sp, color = palette.onDarkCard, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val facts = listOfNotNull(card.year, card.genres.firstOrNull(), pick.imdb?.let { "IMDb $it" }).joinToString(" · ")
-            if (facts.isNotEmpty()) Text(facts, fontSize = 16.sp, color = palette.onDarkCardMuted)
-            pick.reasons.firstOrNull()?.let { reason ->
-                Text(because(reason, names), fontSize = 16.sp, lineHeight = 22.sp, color = palette.onDarkCard.copy(alpha = 0.92f), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.padding(horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton(
-                if (card.type == MediaType.MOVIE) "Play on TV" else "Choose an episode",
-                onClick = {
-                    if (card.type == MediaType.MOVIE) model.playback.play(MediaType.MOVIE, card.id, card.name, artwork = card.backgroundUrl ?: card.posterUrl)
-                    else open(Route.Title(card))
-                },
-                modifier = Modifier.weight(1f), tone = Tone.ACTION, icon = Icons.Filled.PlayArrow, height = 60.dp,
-            )
-            RoundIconButton(Icons.Outlined.BookmarkAdd, "Save to To watch", {
-                model.addToLibrary(card)
-                model.recommendations.dismiss(card.id)
-            }, tone = Tone.ON_DARK, size = 60.dp)
-            RoundIconButton(Icons.Outlined.VisibilityOff, "Not interested", {
-                model.recommendations.dismiss(card.id)
-                model.notify("${card.name} hidden from For you")
-            }, tone = Tone.ON_DARK, size = 60.dp)
-        }
-    }
-}
-
-/** "Picked because José gave Big Buck Bunny five stars", or the actor or genre in common. */
-private fun because(reason: Recommender.Reason, names: Map<String, String>): String {
-    val from = reason.from.firstOrNull()
-    val who = from?.let { names[it.profileId] }
-    val title = from?.name?.ifEmpty { null }
-    return when {
-        title == null -> "Picked for ${reason.label}."
-        reason.isGenre -> "${reason.label.replaceFirstChar { it.uppercase() }}, like $title" + (who?.let { ", which $it gave ${from.stars} stars." } ?: ".")
-        else -> "With ${reason.label}, from $title" + (who?.let { ", which $it gave ${from.stars} stars." } ?: ".")
-    }
-}
-
-/** The other suggestions as posters. A long press saves one to To watch or hides it. */
+/** The suggestions as posters. A long press saves one to To watch or hides it. */
 @Composable
 private fun ForYouShelf(model: AppModel, picks: List<Recommender.Pick>?, open: (Route) -> Unit) {
     val loading by model.recommendations.loading.collectAsState()
