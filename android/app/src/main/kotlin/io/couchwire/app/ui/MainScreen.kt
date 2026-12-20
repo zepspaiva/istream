@@ -110,8 +110,12 @@ fun MainScreen(model: AppModel) {
     }
 
     val select: (Destination) -> Unit = { destination ->
-        // Tapping the open tab again goes back to its top.
-        if (current == destination) stacks.getValue(destination).clear() else current = destination
+        // Tapping the open tab again goes back to its top; on Search's top, it starts typing.
+        when {
+            current != destination -> current = destination
+            destination == Destination.SEARCH && stack.isEmpty() -> search.focusAsked++
+            else -> stacks.getValue(destination).clear()
+        }
     }
     // Sending something to the TV is the main thing going on: it shows as a popup in the middle until it plays (or the
     // person tucks it away), then carries on in the sidebar.
@@ -158,7 +162,7 @@ fun MainScreen(model: AppModel) {
             RatingPromptCard(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
         // The sidebar stays on every screen, title pages included.
-        Sidebar(model, open = open, goToTv = goToTv, tabs = { FloatingTabs(current, select, forYouCount) })
+        Sidebar(model, open = open, goToTv = goToTv, back = if (stack.isEmpty()) null else back, tabs = { FloatingTabs(current, select, forYouCount) })
         AnimatedVisibility(
             visible = popup,
             enter = fadeIn() + scaleIn(initialScale = 0.85f),

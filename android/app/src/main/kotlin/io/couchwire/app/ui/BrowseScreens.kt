@@ -67,6 +67,8 @@ class SearchState {
     /** Only results in this genre (null: all). */
     var genre by mutableStateOf<String?>(null)
     var sort by mutableStateOf(SearchSort.IMDB)
+    /** Bumped by a second tap on the Search tab: the field takes focus (and the keyboard comes up). */
+    var focusAsked by mutableIntStateOf(0)
     var results by mutableStateOf<SearchResults?>(null)
     var error by mutableStateOf<String?>(null)
     val grid = LazyGridState()
@@ -255,7 +257,6 @@ fun CatalogScreen(model: AppModel, row: Row, open: (Route) -> Unit, onBack: () -
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(row.title) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
         )
     }) { padding ->
         CardGrid(items, open, Modifier.padding(padding), onLast = { asked++ }) {
@@ -282,9 +283,9 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
             .onFailure { state.error = it.message }
         searching = false
     }
-    // Straight to typing: the empty field takes focus (and the keyboard comes up) when the tab opens.
+    // The filters come first; the field takes focus on a tap, or on a second tap on the Search tab.
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (state.text.isEmpty()) focus.requestFocus() }
+    LaunchedEffect(state.focusAsked) { if (state.focusAsked > 0) focus.requestFocus() }
     val recent by model.recentSearches.collectAsState()
     // Opening a result keeps the search for next time.
     val openResult: (Card) -> Unit = { card ->

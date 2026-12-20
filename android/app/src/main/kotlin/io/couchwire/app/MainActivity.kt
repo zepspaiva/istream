@@ -1,6 +1,16 @@
 package io.couchwire.app
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -32,6 +42,24 @@ class MainActivity : ComponentActivity() {
         openFrom(intent)
         // On top of the lock screen, when that's on: the tablet is the remote, the rest of it keeps its PIN.
         lifecycleScope.launch { model.overLockScreen.collect(::showOverLockScreen) }
+        // The whole screen: no status bar (a swipe down from the top shows it for a moment).
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.statusBars())
+        }
+        // Awake while plugged in, when that's on.
+        charging.value = isCharging()
+        // System broadcasts reach a receiver that isn't exported.
+        ContextCompat.registerReceiver(this, power, IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
+        lifecycleScope.launch {
+            combine(model.awakeWhileCharging, charging) { on, plugged -> on && plugged }.collect { awake ->
+                if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
         setContent {
             CouchwireTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -39,6 +67,29 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private val charging = MutableStateFlow(false)
+    private val power = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            charging.value = intent.action == Intent.ACTION_POWER_CONNECTED
+        }
+    }
+
+    private fun isCharging(): Boolean {
+        val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return false
+        return battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(power)
+        super.onDestroy()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Dialogs and the PIN screen can bring the status bar back: hide it again.
+        if (hasFocus) WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.statusBars())
     }
 
     private fun showOverLockScreen(on: Boolean) {
@@ -56,7 +107,7 @@ class MainActivity : ComponentActivity() {
         openFrom(intent)
     }
 
-    /** A tap on the notification opens Now Playing. */
+    /** A tap on the notification opens the TV page, with what's playing. */
     private fun openFrom(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_NOW_PLAYING, false) == true) {
             model.showNowPlaying.value = true

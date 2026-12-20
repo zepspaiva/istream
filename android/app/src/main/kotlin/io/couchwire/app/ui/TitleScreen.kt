@@ -116,12 +116,8 @@ fun TitleScreen(model: AppModel, card: Card, open: (Route) -> Unit, onBack: () -
         }
     }
 
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text(card.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-        )
-    }) { padding ->
+    // No header: Back is at the bottom of the sidebar.
+    Scaffold { padding ->
         val t = title
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),

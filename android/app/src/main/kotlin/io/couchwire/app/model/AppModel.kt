@@ -74,6 +74,7 @@ class AppModel(context: Context) {
             _quality.value = settings.quality()
             _tmdbKey.value = settings.tmdbKey()
             _overLockScreen.value = settings.overLockScreen()
+            _awakeWhileCharging.value = settings.awakeWhileCharging()
             _recentSearches.value = settings.recentSearches()
             taste.load()
             val known = taste.profiles.value.map { it.id }.toSet()
@@ -250,6 +251,15 @@ class AppModel(context: Context) {
         scope.launch { settings.saveRecentSearches(emptyList()) }
     }
 
+    private val _awakeWhileCharging = MutableStateFlow(true)
+    /** The screen stays on while Couchwire is open and the tablet is charging (it's on its stand, by the sofa). */
+    val awakeWhileCharging: StateFlow<Boolean> = _awakeWhileCharging.asStateFlow()
+
+    fun setAwakeWhileCharging(value: Boolean) {
+        _awakeWhileCharging.value = value
+        scope.launch { settings.saveAwakeWhileCharging(value) }
+    }
+
     private val _overLockScreen = MutableStateFlow(true)
     /** Couchwire shows on top of the lock screen; the rest of the tablet keeps its PIN. */
     val overLockScreen: StateFlow<Boolean> = _overLockScreen.asStateFlow()
@@ -296,6 +306,7 @@ class AppModel(context: Context) {
             _watching.value = emptySet()
             applyWho()
             setOverLockScreen(true)
+            setAwakeWhileCharging(true)
             settings.eraseAll()
             content.forgetAll()
             recommendations.forget()

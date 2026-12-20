@@ -61,12 +61,8 @@ fun PersonScreen(model: AppModel, route: Route.Person, open: (Route) -> Unit, on
         }
     }
 
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text(person?.name ?: route.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-        )
-    }) { padding ->
+    // No header (the page shows the name): Back is at the bottom of the sidebar.
+    Scaffold { padding ->
         val p = person
         when {
             key == null -> Box(Modifier.padding(padding)) {

@@ -170,7 +170,6 @@ fun AddonsScreen(model: AppModel, onBack: () -> Unit) {
     Scaffold(topBar = {
         TopAppBar(
             title = { Text("Add-ons") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
         )
     }) { padding ->
         LazyColumn(modifier = Modifier.padding(padding).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {

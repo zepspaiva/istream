@@ -23,6 +23,7 @@ class Settings(private val context: Context) {
         val tmdbKey = stringPreferencesKey("tmdbKey")
         val watching = stringPreferencesKey("watching")
         val overLockScreen = booleanPreferencesKey("overLockScreen")
+        val awakeWhileCharging = booleanPreferencesKey("awakeWhileCharging")
         val dismissed = stringSetPreferencesKey("dismissedPicks")
         val recentSearches = stringPreferencesKey("recentSearches")
     }
@@ -71,6 +72,9 @@ class Settings(private val context: Context) {
     /** Couchwire on top of the lock screen (everything else still needs the PIN). On unless turned off. */
     suspend fun overLockScreen(): Boolean = context.settingsStore.data.first()[Key.overLockScreen] ?: true
     suspend fun saveOverLockScreen(value: Boolean) = context.settingsStore.edit { it[Key.overLockScreen] = value }
+
+    suspend fun awakeWhileCharging(): Boolean = context.settingsStore.data.first()[Key.awakeWhileCharging] ?: true
+    suspend fun saveAwakeWhileCharging(value: Boolean) = context.settingsStore.edit { it[Key.awakeWhileCharging] = value }
 
     /** Titles dismissed from For you, as "profileId|contentId". */
     suspend fun dismissed(): Set<String> = context.settingsStore.data.first()[Key.dismissed].orEmpty()

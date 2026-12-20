@@ -33,7 +33,6 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
     Scaffold(topBar = {
         TopAppBar(
             title = { Text("Settings") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
         )
     }) { padding ->
         Column(
@@ -75,6 +74,13 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
                     supportingContent = { Text("Couchwire works without unlocking; the rest of the tablet, and these settings, still need the PIN. After a restart the PIN is needed once.") },
                     trailingContent = { Switch(checked = overLock, onCheckedChange = null) },
                     modifier = Modifier.selectable(overLock, role = Role.Switch) { model.setOverLockScreen(!overLock) },
+                )
+                val awake by model.awakeWhileCharging.collectAsState()
+                ListItem(
+                    headlineContent = { Text("Keep the screen on while charging") },
+                    supportingContent = { Text("While Couchwire is open and the tablet is plugged in, the screen doesn't go to sleep, so a tap is all it takes.") },
+                    trailingContent = { Switch(checked = awake, onCheckedChange = null) },
+                    modifier = Modifier.selectable(awake, role = Role.Switch) { model.setAwakeWhileCharging(!awake) },
                 )
 
                 SectionTitle("Erase")

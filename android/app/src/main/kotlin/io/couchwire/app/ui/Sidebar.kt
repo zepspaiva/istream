@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -30,6 +33,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import io.couchwire.app.R
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -50,7 +56,24 @@ import kotlinx.coroutines.launch
 /** How wide the sidebar's panels are; the screens leave [TABS_ROOM] for it. */
 val SIDEBAR_WIDTH = 84.dp
 
-/** Settings and add-ons, at the very top of the sidebar. */
+/** Couchwire's icon, at the very top of the sidebar: the launcher icon's artwork on its own background. */
+@Composable
+private fun Logo() {
+    Box(Modifier.width(SIDEBAR_WIDTH), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(colorResource(R.color.ic_launcher_background)),
+            contentAlignment = Alignment.Center,
+        ) {
+            // The adaptive icon's artwork is drawn for 108 dp with the middle 72 dp showing: scale it the same way.
+            Image(
+                painterResource(R.mipmap.ic_launcher_foreground), contentDescription = "Couchwire",
+                modifier = Modifier.requiredSize(96.dp),
+            )
+        }
+    }
+}
+
+/** Settings and add-ons, near the top of the sidebar. */
 @Composable
 fun ActionsPanel(open: (Route) -> Unit) {
     FloatingSurface(shape = RoundedCornerShape(28.dp), modifier = Modifier.width(SIDEBAR_WIDTH)) {
@@ -203,14 +226,15 @@ private fun clockShort(seconds: Double): String {
 }
 
 /**
- * The left column, top to bottom: settings and add-ons, who's watching, what's playing, then the tabs, on every
- * screen. Scrolls when the screen is too short for all of it.
+ * The left column, top to bottom: settings and add-ons, who's watching, what's playing, the tabs, and Back on a
+ * screen opened from a tab. On every screen. Scrolls when the screen is too short for all of it.
  */
 @Composable
 fun Sidebar(
     model: AppModel,
     open: (Route) -> Unit,
     goToTv: () -> Unit,
+    back: (() -> Unit)?,
     tabs: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -218,9 +242,22 @@ fun Sidebar(
         modifier.fillMaxHeight().verticalScroll(rememberScrollState()).systemBarsPadding().padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
+        Logo()
         ActionsPanel(open)
         ProfilesPanel(model)
         NowPlayingPanel(model, goToTv)
         tabs()
+        // Back, under the tabs, on any screen opened from a tab (a title, an actor, Settings…).
+        AnimatedVisibility(back != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            FloatingSurface(shape = RoundedCornerShape(28.dp), modifier = Modifier.width(SIDEBAR_WIDTH), onClick = { back?.invoke() }) {
+                Column(
+                    Modifier.padding(vertical = 10.dp).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(26.dp))
+                    Text("Back", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
     }
 }
