@@ -489,6 +489,8 @@
   if (CONFIG.wallpaper) {
     $('wall').style.backgroundImage = 'url(' + CONFIG.wallpaper + ')';
     setClass(body, 'has-wall', true);
+  } else {
+    setClass(body, 'theme-art', true);
   }
 
   /** The focused pick's photo as the background: drawn tiny and stretched, it's already as soft as a heavy blur. */

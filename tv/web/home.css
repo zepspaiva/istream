@@ -76,6 +76,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .has-wall #sky #wall { display: block; }
 .has-wall #sky .veil { background: rgba(234, 226, 214, 0.32); }
 .has-wall.night #sky .veil { background: rgba(28, 21, 17, 0.45); }
+/* Without your own wallpaper: the tablet's art (wall-day.svg, wall-evening.svg), unveiled; a pick's photo, when there is
+   one, still gets the usual veil over it. */
+.theme-art #sky #wall { display: block; background-image: url('wall-day.svg'); }
+.theme-art.night #sky #wall { background-image: url('wall-evening.svg'); }
+.theme-art #sky .veil, .theme-art.night #sky .veil { background: transparent; }
+.theme-art #sky canvas.on ~ .veil { background: rgba(234, 226, 214, 0.8); }
+.theme-art.night #sky canvas.on ~ .veil { background: rgba(28, 21, 17, 0.78); }
 #sky .veil { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: rgba(234, 226, 214, 0.8); -webkit-transition: background-color 2s; transition: background-color 2s; }
 #sky .lift { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #F7F3EB; opacity: 0; -webkit-transition: opacity 0.45s, background-color 2s; transition: opacity 0.45s, background-color 2s; }
 .night #sky .day { opacity: 0; }
