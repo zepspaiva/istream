@@ -66,7 +66,6 @@ class AppModel(context: Context) {
             tv.macs = saved.macs
             _tvName.value = saved.name
             _quality.value = settings.quality()
-            _orientation.value = settings.orientation()
             _tmdbKey.value = settings.tmdbKey()
             content.preferredQuality = _quality.value
             refreshPhase()
@@ -138,15 +137,6 @@ class AppModel(context: Context) {
         scope.launch { settings.saveQuality(value) }
     }
 
-    private val _orientation = MutableStateFlow("auto")
-    /** auto (follow the tablet), portrait or landscape. */
-    val orientation: StateFlow<String> = _orientation.asStateFlow()
-
-    fun setOrientation(value: String) {
-        _orientation.value = value
-        scope.launch { settings.saveOrientation(value) }
-    }
-
     private val _tmdbKey = MutableStateFlow<String?>(null)
     /** The person's own TMDB key, for cast pages. */
     val tmdbKey: StateFlow<String?> = _tmdbKey.asStateFlow()
@@ -182,7 +172,6 @@ class AppModel(context: Context) {
             settings.eraseAll()
             content.forgetAll()
             setQuality("auto")
-            setOrientation("auto")
             _tmdbKey.value = null
             refreshPhase()
         }

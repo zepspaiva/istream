@@ -1,9 +1,6 @@
 package io.couchwire.app
 
 import android.content.Intent
-import android.content.pm.ActivityInfo
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -29,16 +26,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         openFrom(intent)
-        // The orientation setting: portrait, landscape, or as the tablet is held (its rotation lock respected).
-        lifecycleScope.launch {
-            model.orientation.collect { value ->
-                requestedOrientation = when (value) {
-                    "portrait" -> ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
-                    "landscape" -> ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
-                    else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                }
-            }
-        }
         setContent {
             CouchwireTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

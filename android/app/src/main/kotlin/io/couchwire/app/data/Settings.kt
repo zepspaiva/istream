@@ -18,7 +18,6 @@ class Settings(private val context: Context) {
         val tvClientKey = stringPreferencesKey("tvClientKey")
         val tvMacs = stringPreferencesKey("tvMACs")
         val quality = stringPreferencesKey("preferredQuality")
-        val orientation = stringPreferencesKey("orientation")
         val tmdbKey = stringPreferencesKey("tmdbKey")
     }
 
@@ -51,10 +50,6 @@ class Settings(private val context: Context) {
 
     suspend fun quality(): String = context.settingsStore.data.first()[Key.quality] ?: "auto"
     suspend fun saveQuality(quality: String) = context.settingsStore.edit { it[Key.quality] = quality }
-
-    /** auto (follow the tablet), portrait or landscape. */
-    suspend fun orientation(): String = context.settingsStore.data.first()[Key.orientation] ?: "auto"
-    suspend fun saveOrientation(value: String) = context.settingsStore.edit { it[Key.orientation] = value }
 
     /** The person's own TMDB key (cast pages); typed by them, kept only here. */
     suspend fun tmdbKey(): String? = context.settingsStore.data.first()[Key.tmdbKey]

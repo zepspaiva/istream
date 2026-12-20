@@ -22,8 +22,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val orientations = listOf("auto" to "Follow the tablet", "portrait" to "Always portrait", "landscape" to "Always landscape")
-
 private val qualities = listOf("auto" to "Automatic", "4K" to "4K", "1080p" to "1080p", "720p" to "720p")
 
 /** Add-ons, stream quality, backup, erase everything. Mirrors SettingsView in Setup.swift. */
@@ -31,7 +29,6 @@ private val qualities = listOf("auto" to "Automatic", "4K" to "4K", "1080p" to "
 @Composable
 fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
     val quality by model.quality.collectAsState()
-    val orientation by model.orientation.collectAsState()
     var confirmingErase by remember { mutableStateOf(false) }
     Scaffold(topBar = {
         TopAppBar(
@@ -59,15 +56,6 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
                     )
                 }
                 Footer("Automatic keeps your add-ons' order and skips streams whose sound may not play on the TV.")
-
-                SectionTitle("Screen")
-                orientations.forEach { (value, label) ->
-                    ListItem(
-                        headlineContent = { Text(label) },
-                        leadingContent = { RadioButton(selected = orientation == value, onClick = null) },
-                        modifier = Modifier.selectable(orientation == value, role = Role.RadioButton) { model.setOrientation(value) },
-                    )
-                }
 
                 SectionTitle("Cast pages")
                 TmdbKeyField(model)
