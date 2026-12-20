@@ -38,17 +38,14 @@ import io.couchwire.app.model.AppModel
 /** A profile's circle: its colour and initial; dimmed when they aren't watching. */
 @Composable
 fun ProfileAvatar(profile: Profile, modifier: Modifier = Modifier, size: Dp = 40.dp, on: Boolean = true) {
+    // Terracotta with a white initial when they're on the couch; sand with a walnut one when not.
     Box(
-        modifier
-            .size(size)
-            .alpha(if (on) 1f else 0.4f)
-            .background(Color(profile.color), CircleShape)
-            .then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier),
+        modifier.size(size).background(if (on) palette.action else palette.sand, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            profile.name.take(1).uppercase(), color = Color.Black, fontWeight = FontWeight.Bold,
-            fontSize = (size.value * 0.45f).sp,
+            profile.name.take(1).uppercase(), color = if (on) palette.onAction else palette.text,
+            fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = (size.value * 0.42f).sp,
         )
     }
 }

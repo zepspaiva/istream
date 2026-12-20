@@ -20,13 +20,9 @@ import coil3.compose.AsyncImage
  */
 @Composable
 fun Artwork(url: String?, modifier: Modifier = Modifier, placeholder: String = "") {
-    Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-        if (placeholder.isNotEmpty()) {
-            Text(
-                placeholder, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(6.dp),
-            )
-        }
+    // Abstract art in the room's colours while it loads, or when there's none.
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        AbstractArt(placeholder.ifEmpty { url.orEmpty() }, Modifier.fillMaxSize())
         if (url != null && url.startsWith("http")) {
             AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }

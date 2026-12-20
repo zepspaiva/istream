@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 
 /** How wide the sidebar's panels are; the screens leave [TABS_ROOM] for it. */
 val SIDEBAR_WIDTH = 84.dp
+val TABS_ROOM = 108.dp
 
 /** Couchwire's icon, at the very top of the sidebar: the launcher icon's artwork on its own background. */
 @Composable
