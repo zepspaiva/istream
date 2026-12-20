@@ -32,7 +32,7 @@ Logs: `adb logcat -s Couchwire`. Build errors: copy them from Android Studio's B
 Keep `~/.android/debug.keystore` on the Mac: builds are signed with it, and a build signed with another key can't
 install over the old one (uninstalling deletes the app's data).
 
-## House (experiment, branch `claude/project-thread-9gq2b7`)
+## House
 
 The House tab shows the cards set up in Settings › Home Assistant: Alexa routines from the person's own Home Assistant
 (its Alexa Devices integration, `core/.../house/HomeAssistant.kt`) and their own routines that send an Echo a text
