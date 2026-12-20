@@ -96,7 +96,11 @@ fun HomeScreen(model: AppModel, state: HomeState, open: (Route) -> Unit, resume:
             },
         )
     }) { padding ->
-        PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true }, modifier = Modifier.padding(padding)) {
+        // Room on the left for the floating tabs (the rows keep their own 16 dp).
+        PullToRefreshBox(
+            isRefreshing = refreshing, onRefresh = { refreshing = true },
+            modifier = Modifier.padding(padding).padding(start = TABS_ROOM - 16.dp),
+        ) {
             val home = state.home
             when {
                 home == null && state.error != null -> ErrorState(state.error!!) { refreshing = true }
@@ -283,7 +287,8 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
     // Straight to typing: the empty field takes focus (and the keyboard comes up) when the tab opens.
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (state.text.isEmpty()) focus.requestFocus() }
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+    // Room on the left for the floating tabs (the field and the grid keep their own 16 dp).
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(start = TABS_ROOM - 16.dp)) {
         OutlinedTextField(
             value = state.text, onValueChange = { state.text = it }, singleLine = true,
             placeholder = { Text("Movies and series") },
