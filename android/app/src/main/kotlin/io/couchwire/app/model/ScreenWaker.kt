@@ -45,13 +45,15 @@ class ScreenWaker(context: Context) {
         }.onFailure { Log.w(TAG, "not brought to the front: ${it.message}") }
     }
 
-    fun openScreenAccessSettings() = openSettings("android.settings.TURN_SCREEN_ON_SETTINGS")
+    // The list of apps, not Couchwire's own page: on some tablets (a Lenovo Tab, for one) the Settings app crashes
+    // opening the page for one app straight away.
+    fun openScreenAccessSettings() = openSettings("android.settings.TURN_SCREEN_ON_SETTINGS", forApp = false)
 
     fun openFrontAccessSettings() = openSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
 
-    private fun openSettings(action: String) {
-        val app = Intent(action, android.net.Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(app) }
+    private fun openSettings(action: String, forApp: Boolean = true) {
+        val app = if (forApp) Intent(action, android.net.Uri.parse("package:${context.packageName}")) else Intent(action)
+        runCatching { context.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .recoverCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure { Log.w(TAG, "settings page $action not found") }
     }
