@@ -3,17 +3,13 @@ package io.couchwire.app.ui
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tv
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -73,25 +69,16 @@ fun MainScreen(model: AppModel) {
         )
     }
 
-    NavigationSuiteScaffold(
-        navigationSuiteItems = {
-            Destination.entries.forEach { destination ->
-                item(
-                    selected = current == destination,
-                    onClick = {
-                        // Tapping the open tab again goes back to its top.
-                        if (current == destination) stacks.getValue(destination).clear() else current = destination
-                    },
-                    icon = { Icon(destination.icon, contentDescription = null) },
-                    label = { Text(destination.label) },
-                )
-            }
-        },
-    ) {
+    val select: (Destination) -> Unit = { destination ->
+        // Tapping the open tab again goes back to its top.
+        if (current == destination) stacks.getValue(destination).clear() else current = destination
+    }
+    val content: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize()) {
             when (val route = stack.lastOrNull()) {
-                is Route.Title -> key(route) { TitleScreen(model, route.card, back) }
+                is Route.Title -> key(route) { TitleScreen(model, route.card, open, back) }
                 is Route.Catalog -> key(route) { CatalogScreen(model, route.row, open, back) }
+                is Route.Person -> key(route) { PersonScreen(model, route, open, back) }
                 Route.Addons -> AddonsScreen(model, back)
                 Route.Settings -> SettingsScreen(model, open, back)
                 null -> when (current) {
@@ -102,6 +89,47 @@ fun MainScreen(model: AppModel) {
                 }
             }
             PlaybackBar(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        }
+    }
+
+    // Portrait: the tabs along the top, so the whole height below is the content's. Landscape: a rail on the left.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxHeight > maxWidth) {
+            Column(Modifier.fillMaxSize()) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    PrimaryTabRow(
+                        selectedTabIndex = current.ordinal,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.statusBarsPadding(),
+                    ) {
+                        Destination.entries.forEach { destination ->
+                            LeadingIconTab(
+                                selected = current == destination,
+                                onClick = { select(destination) },
+                                icon = { Icon(destination.icon, contentDescription = null) },
+                                text = { Text(destination.label) },
+                            )
+                        }
+                    }
+                }
+                Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars)) { content() }
+            }
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                NavigationRail {
+                    Spacer(Modifier.weight(1f))
+                    Destination.entries.forEach { destination ->
+                        NavigationRailItem(
+                            selected = current == destination,
+                            onClick = { select(destination) },
+                            icon = { Icon(destination.icon, contentDescription = null) },
+                            label = { Text(destination.label) },
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
+                Box(Modifier.weight(1f)) { content() }
+            }
         }
     }
     val nowPlaying by model.showNowPlaying.collectAsState()

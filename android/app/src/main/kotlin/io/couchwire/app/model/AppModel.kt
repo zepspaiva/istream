@@ -12,6 +12,7 @@ import io.couchwire.app.data.Settings
 import io.couchwire.core.addons.AddonEngine
 import io.couchwire.core.addons.AddonUrl
 import io.couchwire.core.backup.CouchwireBackup
+import io.couchwire.core.people.People
 import io.couchwire.core.tv.PlayerState
 import io.couchwire.core.tv.TvConnection
 import kotlinx.coroutines.CoroutineScope
@@ -65,6 +66,8 @@ class AppModel(context: Context) {
             tv.macs = saved.macs
             _tvName.value = saved.name
             _quality.value = settings.quality()
+            _orientation.value = settings.orientation()
+            _tmdbKey.value = settings.tmdbKey()
             content.preferredQuality = _quality.value
             refreshPhase()
             if (inFront) becameActive()
@@ -135,6 +138,27 @@ class AppModel(context: Context) {
         scope.launch { settings.saveQuality(value) }
     }
 
+    private val _orientation = MutableStateFlow("auto")
+    /** auto (follow the tablet), portrait or landscape. */
+    val orientation: StateFlow<String> = _orientation.asStateFlow()
+
+    fun setOrientation(value: String) {
+        _orientation.value = value
+        scope.launch { settings.saveOrientation(value) }
+    }
+
+    private val _tmdbKey = MutableStateFlow<String?>(null)
+    /** The person's own TMDB key, for cast pages. */
+    val tmdbKey: StateFlow<String?> = _tmdbKey.asStateFlow()
+
+    fun setTmdbKey(value: String?) {
+        _tmdbKey.value = value?.trim()?.ifEmpty { null }
+        scope.launch { settings.saveTmdbKey(value) }
+    }
+
+    /** Cast pages, when there's a TMDB key. */
+    fun people(): People? = _tmdbKey.value?.let { People(http, it) }
+
     /** Merges a backup file's text in; returns what to tell the person. */
     suspend fun restore(text: String): String {
         val message = runCatching { store.restore(CouchwireBackup.decode(text)) }
@@ -158,6 +182,8 @@ class AppModel(context: Context) {
             settings.eraseAll()
             content.forgetAll()
             setQuality("auto")
+            setOrientation("auto")
+            _tmdbKey.value = null
             refreshPhase()
         }
     }

@@ -53,9 +53,9 @@ data class SourcesRequest(
 )
 
 /** A title's page: details, Play on the TV, sources, library, and a series' episodes. Mirrors TitleView.swift. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun TitleScreen(model: AppModel, card: Card, onBack: () -> Unit) {
+fun TitleScreen(model: AppModel, card: Card, open: (Route) -> Unit, onBack: () -> Unit) {
     var title by remember(card.id) { mutableStateOf<Title?>(null) }
     var error by remember(card.id) { mutableStateOf<String?>(null) }
     var season by remember(card.id) { mutableIntStateOf(1) }
@@ -152,8 +152,16 @@ fun TitleScreen(model: AppModel, card: Card, onBack: () -> Unit) {
                     }
                     (t?.description ?: card.description)?.takeIf { it.isNotBlank() }?.let { Text(it) }
                     if (t != null && t.cast.isNotEmpty()) {
-                        Text("Cast: ${t.cast.take(6).joinToString(", ")}", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // Each actor opens their page (who they are, what else they were in).
+                        Text("Cast", style = MaterialTheme.typography.titleMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            t.cast.take(12).forEach { name ->
+                                SuggestionChip(
+                                    onClick = { open(Route.Person(name, fromImdbId = t.id.takeIf { it.startsWith("tt") })) },
+                                    label = { Text(name) },
+                                )
+                            }
+                        }
                     }
                     error?.let { message ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

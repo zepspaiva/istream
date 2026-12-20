@@ -22,6 +22,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val orientations = listOf("auto" to "Follow the tablet", "portrait" to "Always portrait", "landscape" to "Always landscape")
+
 private val qualities = listOf("auto" to "Automatic", "4K" to "4K", "1080p" to "1080p", "720p" to "720p")
 
 /** Add-ons, stream quality, backup, erase everything. Mirrors SettingsView in Setup.swift. */
@@ -29,6 +31,7 @@ private val qualities = listOf("auto" to "Automatic", "4K" to "4K", "1080p" to "
 @Composable
 fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
     val quality by model.quality.collectAsState()
+    val orientation by model.orientation.collectAsState()
     var confirmingErase by remember { mutableStateOf(false) }
     Scaffold(topBar = {
         TopAppBar(
@@ -56,6 +59,18 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
                     )
                 }
                 Footer("Automatic keeps your add-ons' order and skips streams whose sound may not play on the TV.")
+
+                SectionTitle("Screen")
+                orientations.forEach { (value, label) ->
+                    ListItem(
+                        headlineContent = { Text(label) },
+                        leadingContent = { RadioButton(selected = orientation == value, onClick = null) },
+                        modifier = Modifier.selectable(orientation == value, role = Role.RadioButton) { model.setOrientation(value) },
+                    )
+                }
+
+                SectionTitle("Cast pages")
+                TmdbKeyField(model)
 
                 SectionTitle("Backup")
                 BackupSection(model, canExport = true)
@@ -156,6 +171,33 @@ fun BackupSection(model: AppModel, canExport: Boolean) {
         Text(
             if (canExport) "Saves your add-ons, library and watch progress in one file, wherever you choose. The iPhone app reads the same file. Add-on addresses can include personal keys, so keep the file private. Restoring adds what's missing and keeps what's already here."
             else "Moving from the iPhone or another tablet? Restore the backup file you made there.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** The person's own TMDB key: typed here, kept on this tablet only, never shown again in full. */
+@Composable
+private fun TmdbKeyField(model: AppModel) {
+    val saved by model.tmdbKey.collectAsState()
+    var typing by remember { mutableStateOf("") }
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (saved != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("TMDB key saved (…${saved!!.takeLast(4)})", modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { model.setTmdbKey(null) }) { Text("Remove") }
+            }
+        } else {
+            OutlinedTextField(
+                value = typing, onValueChange = { typing = it }, singleLine = true,
+                label = { Text("TMDB API key or read access token") },
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(onClick = { model.setTmdbKey(typing); typing = "" }, enabled = typing.isNotBlank()) { Text("Save") }
+        }
+        Text(
+            "Tap an actor on a title's page to see who they are and what else they were in. That comes from TMDB (themoviedb.org) with your own free key, from your account's API settings there. It stays on this tablet.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

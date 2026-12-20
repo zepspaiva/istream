@@ -7,6 +7,8 @@ import io.couchwire.core.model.Row
 sealed interface Route {
     data class Title(val card: Card) : Route
     data class Catalog(val row: Row) : Route
+    /** An actor's page: found by name (and the title they're in, to pick the right one). */
+    data class Person(val name: String, val fromImdbId: String? = null, val tmdbId: Int? = null) : Route
     data object Addons : Route
     data object Settings : Route
 }
