@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.couchwire.app.model.AppModel
@@ -66,37 +65,38 @@ fun MusicScreen(model: AppModel, open: (Route) -> Unit) {
 private fun ColumnScope.Playing(model: AppModel, now: MusicModel.NowPlaying, account: SpotifyAccount.State) {
     val music = model.music
     val haptics = LocalHapticFeedback.current
-    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-    // The cover, square: as tall as the card, but never more than half its width, so the song has room beside it.
-    val side = minOf(maxHeight, (maxWidth - 26.dp) * 0.5f)
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
-        AlbumArt(now, Modifier.size(side).clip(RoundedCornerShape(24.dp)))
-        Column(Modifier.weight(1f).fillMaxHeight().padding(top = 10.dp, end = 10.dp, bottom = 6.dp)) {
-            Row(
-                Modifier.clip(RoundedCornerShape(18.dp)).background(palette.inset).padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(if (now.playing) palette.action else palette.muted))
-                Text("Playing on ${where(now, account)}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.weight(1f))
-            Text(now.title ?: "Spotify", fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 40.sp, lineHeight = 44.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            now.artist?.let { Text(it, fontSize = 20.sp, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)) }
-            now.album?.let { Text(it, fontSize = 17.sp, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
-            Spacer(Modifier.height(24.dp))
-            SongTimeline(model, now)
-            Spacer(Modifier.height(20.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundIconButton(Icons.Filled.SkipPrevious, "Previous", { haptics.performHapticFeedback(HapticFeedbackType.ContextClick); music.previous() }, Modifier.weight(1f), size = 72.dp, width = Dp.Unspecified, iconSize = 32.dp)
-                RoundIconButton(
-                    if (now.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (now.playing) "Pause" else "Play",
-                    { haptics.performHapticFeedback(HapticFeedbackType.LongPress); music.playPause() },
-                    Modifier.weight(1.6f), tone = Tone.SOLID, size = 92.dp, width = Dp.Unspecified, iconSize = 40.dp,
-                )
-                RoundIconButton(Icons.Filled.SkipNext, "Next", { haptics.performHapticFeedback(HapticFeedbackType.ContextClick); music.next() }, Modifier.weight(1f), size = 72.dp, width = Dp.Unspecified, iconSize = 32.dp)
-            }
+    // The cover on top, square, centred, as big as the card leaves room for; the song and controls below, full width.
+    Box(Modifier.fillMaxWidth().weight(1f).heightIn(min = 120.dp), contentAlignment = Alignment.Center) {
+        AlbumArt(now, Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(24.dp)))
+    }
+    Spacer(Modifier.height(18.dp))
+    Row(Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(now.title ?: "Spotify", fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 40.sp, lineHeight = 42.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(now.artist, now.album).joinToString(" · "), fontSize = 17.sp, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Row(
+            Modifier.clip(RoundedCornerShape(18.dp)).background(palette.inset).padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (now.playing) palette.action else palette.muted))
+            Text("Playing on ${where(now, account)}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+    Spacer(Modifier.height(18.dp))
+    Box(Modifier.padding(horizontal = 14.dp)) { SongTimeline(model, now) }
+    Spacer(Modifier.height(18.dp))
+    Row(
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RoundIconButton(Icons.Filled.SkipPrevious, "Previous", { haptics.performHapticFeedback(HapticFeedbackType.ContextClick); music.previous() }, size = 72.dp, width = 110.dp, iconSize = 32.dp)
+        RoundIconButton(
+            if (now.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (now.playing) "Pause" else "Play",
+            { haptics.performHapticFeedback(HapticFeedbackType.LongPress); music.playPause() },
+            tone = Tone.SOLID, size = 92.dp, width = 190.dp, iconSize = 40.dp,
+        )
+        RoundIconButton(Icons.Filled.SkipNext, "Next", { haptics.performHapticFeedback(HapticFeedbackType.ContextClick); music.next() }, size = 72.dp, width = 110.dp, iconSize = 32.dp)
     }
 }
 
