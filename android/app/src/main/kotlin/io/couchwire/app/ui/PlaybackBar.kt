@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -87,6 +88,9 @@ fun PlaybackBar(model: AppModel, openTitle: (Card) -> Unit, modifier: Modifier =
                 }
                 IconButton(onClick = { volume(TvConnection.Volume.DOWN) }) {
                     Icon(Icons.AutoMirrored.Filled.VolumeDown, contentDescription = "Volume down")
+                }
+                IconButton(onClick = { volume(TvConnection.Volume.MUTE) }) {
+                    Icon(Icons.AutoMirrored.Filled.VolumeOff, contentDescription = "Mute")
                 }
                 IconButton(onClick = { volume(TvConnection.Volume.UP) }) {
                     Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Volume up")

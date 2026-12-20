@@ -126,7 +126,7 @@ fun TitleScreen(model: AppModel, card: Card, open: (Route) -> Unit, onBack: () -
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = BottomBarRoom),
         ) {
             item { Header(card, t) }
             item {
@@ -328,7 +328,7 @@ fun SourcesSheet(model: AppModel, request: SourcesRequest, onDismiss: () -> Unit
             when {
                 loaded != null && loaded.streams.isEmpty() ->
                     EmptyState(Icons.Outlined.SearchOff, "No streams", "None of your add-ons has a link the TV can play.")
-                loaded != null -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                loaded != null -> LazyColumn(contentPadding = PaddingValues(bottom = BottomBarRoom)) {
                     items(loaded.streams, key = { it.url }) { stream ->
                         StreamRow(stream, best = stream.url == loaded.best, modifier = Modifier.clickable {
                             model.playback.play(request.type, request.videoId, request.name, request.subtitle, request.artwork, stream)

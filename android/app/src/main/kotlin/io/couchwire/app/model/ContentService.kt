@@ -1,5 +1,6 @@
 package io.couchwire.app.model
 
+import io.couchwire.core.recommend.Recommender
 import io.couchwire.app.data.LocalStore
 import io.couchwire.app.data.WatchProgress
 import io.couchwire.core.addons.AddonEngine
@@ -83,6 +84,13 @@ class ContentService(private val store: LocalStore, private val http: OkHttpClie
         val progress = records.associate { it.videoId to (it.fraction to it.finished) }
         return title.with(inLibrary = store.isInLibrary(title.id) || store.isInLibrary(id), progress = progress)
     }
+
+    /** Every add-on catalog with "trending" in its name, first pages together. */
+    suspend fun trending(): List<Card> = engine.catalogsNamed(addons(), Recommender::isTrending)
+
+    /** A title's cast, directors and writers, from its page; empty when no add-on knows it. */
+    suspend fun people(type: MediaType, id: String): List<String> =
+        engine.title(type, id, addons())?.let { (it.cast + it.director + it.writer).distinct() }.orEmpty()
 
     suspend fun streams(type: MediaType, videoId: String): Streams {
         val (streams, best) = engine.streams(type, videoId, addons(), preferredQuality)

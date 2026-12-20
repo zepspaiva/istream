@@ -76,6 +76,8 @@ class LocalStore(private val db: CouchwireDatabase) {
 
     /** The libraries of everyone watching, together: each title once, newest first. */
     suspend fun library(): List<LibraryItem> = dao.library(who).distinctBy { it.contentId }
+    /** Saved by any of [profiles] (the Library tab's own filter). */
+    suspend fun libraryOf(profiles: List<String>): List<LibraryItem> = dao.library(profiles).distinctBy { it.contentId }
     suspend fun isInLibrary(id: String) = dao.isInLibrary(id, who)
 
     /** Added for everyone watching; removed for everyone watching. */

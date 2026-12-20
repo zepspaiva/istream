@@ -76,7 +76,7 @@ fun PersonScreen(model: AppModel, route: Route.Person, open: (Route) -> Unit, on
             p == null -> Box(Modifier.padding(padding)) { Loading() }
             else -> LazyVerticalGrid(
                 columns = GridCells.Adaptive(130.dp),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = BottomBarRoom),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.padding(padding).fillMaxSize(),

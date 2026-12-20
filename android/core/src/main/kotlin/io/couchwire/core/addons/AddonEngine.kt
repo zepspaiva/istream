@@ -76,6 +76,23 @@ class AddonEngine(private val client: OkHttpClient = defaultClient()) {
         }
     }
 
+    /**
+     * The first page of every catalog whose name matches [wanted] (and needs nothing extra), together; each title once,
+     * in catalog order.
+     */
+    suspend fun catalogsNamed(addons: List<InstalledAddon>, wanted: (String) -> Boolean): List<Card> {
+        val picks = addons.flatMap { addon ->
+            addon.manifest.catalogs.filter { it.required.isEmpty() && wanted(it.name ?: it.id) }.map { addon to it }
+        }
+        val batches = coroutineScope {
+            picks.map { (addon, catalog) ->
+                async { runCatching { catalog(addon, catalog) }.getOrDefault(emptyList()) }
+            }.awaitAll().flatten()
+        }
+        val seen = mutableSetOf<String>()
+        return batches.filter { seen.add("${it.type.raw}:${it.id}") }
+    }
+
     /** One catalog's page (`skip` items in), optionally a genre or a search. */
     suspend fun catalog(
         addon: InstalledAddon,
@@ -265,6 +282,8 @@ class AddonEngine(private val client: OkHttpClient = defaultClient()) {
                 posterShape = string(meta["posterShape"]), background = string(meta["background"]),
                 logo = string(meta["logo"]), year = string(meta["releaseInfo"]) ?: string(meta["year"]),
                 rating = rating(meta["imdbRating"]), description = string(meta["description"]),
+                people = (people(meta, "cast", "Cast") + people(meta, "director", "Directors") + people(meta, "writer", "Writers"))
+                    .distinct(),
             )
         }
 
@@ -304,6 +323,7 @@ class AddonEngine(private val client: OkHttpClient = defaultClient()) {
                 description = string(meta["description"]), addonName = addonName, runtime = string(meta["runtime"]),
                 released = string(meta["released"]), country = string(meta["country"]), genres = strings(meta["genres"]),
                 cast = people(meta, "cast", "Cast"), director = people(meta, "director", "Directors"),
+                writer = people(meta, "writer", "Writers"),
                 certification = string(meta["certification"]) ?: if (bool(hints?.get("adult")) == true) "18+" else null,
                 status = string(meta["status"]), trailer = trailer,
                 videos = if (type == MediaType.SERIES) videos else emptyList(),

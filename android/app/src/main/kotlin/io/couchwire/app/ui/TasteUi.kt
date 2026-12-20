@@ -71,31 +71,9 @@ fun WhoIsWatchingHeader(model: AppModel) {
         Text("Who's watching", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(4.dp))
         profiles.forEach { profile ->
-            val on = profile.id in watching
-            val fill by animateColorAsState(
-                if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, label = "who",
-            )
-            Surface(
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                    model.toggleWatching(profile.id)
-                },
-                shape = CircleShape,
-                color = fill,
-                border = if (on) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.semantics { selected = on },
-            ) {
-                Row(
-                    Modifier.padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ProfileAvatar(profile, size = 30.dp, on = on)
-                    Text(
-                        profile.name, style = MaterialTheme.typography.labelLarge, maxLines = 1,
-                        color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            ProfilePill(profile, on = profile.id in watching) {
+                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                model.toggleWatching(profile.id)
             }
         }
         if (profiles.isEmpty()) {
@@ -109,6 +87,31 @@ fun WhoIsWatchingHeader(model: AppModel) {
         }
     }
     if (adding) NameDialog("Add a profile", "") { name -> adding = false; name?.let(model::addProfile) }
+}
+
+/** A profile as a toggle: filled when on. */
+@Composable
+fun ProfilePill(profile: Profile, on: Boolean, onClick: () -> Unit) {
+    val fill by animateColorAsState(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, label = "pill")
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = fill,
+        border = if (on) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.semantics { selected = on },
+    ) {
+        Row(
+            Modifier.padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ProfileAvatar(profile, size = 30.dp, on = on)
+            Text(
+                profile.name, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 /** A name, typed: done(name), or done(null) when cancelled. */

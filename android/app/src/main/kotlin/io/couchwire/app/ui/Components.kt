@@ -57,3 +57,6 @@ fun FloatingSurface(
         Surface(shape = shape, color = color, border = border, modifier = modifier, content = content)
     }
 }
+
+/** Room left at the end of a scrolling list so its last items can scroll clear of the floating playback bar. */
+val BottomBarRoom = 112.dp

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
 
@@ -22,6 +23,7 @@ class Settings(private val context: Context) {
         val tmdbKey = stringPreferencesKey("tmdbKey")
         val watching = stringPreferencesKey("watching")
         val overLockScreen = booleanPreferencesKey("overLockScreen")
+        val dismissed = stringSetPreferencesKey("dismissedPicks")
     }
 
     suspend fun tv(): Tv {
@@ -68,6 +70,12 @@ class Settings(private val context: Context) {
     /** Couchwire on top of the lock screen (everything else still needs the PIN). On unless turned off. */
     suspend fun overLockScreen(): Boolean = context.settingsStore.data.first()[Key.overLockScreen] ?: true
     suspend fun saveOverLockScreen(value: Boolean) = context.settingsStore.edit { it[Key.overLockScreen] = value }
+
+    /** Titles dismissed from For you, as "profileId|contentId". */
+    suspend fun dismissed(): Set<String> = context.settingsStore.data.first()[Key.dismissed].orEmpty()
+    suspend fun dismiss(keys: Collection<String>) = context.settingsStore.edit {
+        it[Key.dismissed] = it[Key.dismissed].orEmpty() + keys
+    }
 
     suspend fun eraseAll() = context.settingsStore.edit { it.clear() }
 }

@@ -37,7 +37,7 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
         )
     }) { padding ->
         Column(
-            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()),
+            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = BottomBarRoom),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 32.dp)) {

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
@@ -47,6 +48,7 @@ import io.couchwire.core.model.Resume
 
 private enum class Destination(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Outlined.Home),
+    FOR_YOU("For you", Icons.Outlined.AutoAwesome),
     LIBRARY("Library", Icons.Outlined.BookmarkBorder),
     TV("TV", Icons.Outlined.Tv),
     SEARCH("Search", Icons.Outlined.Search),
@@ -113,6 +115,7 @@ fun MainScreen(model: AppModel) {
     // Sending something to the TV is the main thing going on: it shows as a popup in the middle until it plays (or the
     // person tucks it away), then shrinks into the playback bar at the bottom.
     val sending by model.playback.state.collectAsState()
+    val tvName by model.tvName.collectAsState()
     var tucked by remember { mutableStateOf(false) }
     LaunchedEffect(sending.phase == Playback.Phase.SENDING, sending.title) {
         if (sending.phase == Playback.Phase.SENDING) tucked = false
@@ -121,6 +124,7 @@ fun MainScreen(model: AppModel) {
     BackHandler(enabled = popup) { tucked = true }
     // A title's (or an actor's) page has the whole screen: the tabs step aside.
     val top = stack.lastOrNull()
+    val forYouCount = model.recommendations.picks.collectAsState().value?.size ?: 0
     val showTabs = top !is Route.Title && top !is Route.Person
 
     SharedTransitionLayout(Modifier.fillMaxSize()) {
@@ -134,6 +138,7 @@ fun MainScreen(model: AppModel) {
                     Route.Settings -> SettingsScreen(model, open, back)
                     null -> when (current) {
                         Destination.HOME -> HomeScreen(model, home, open, ::resume)
+                        Destination.FOR_YOU -> ForYouScreen(model, open)
                         Destination.LIBRARY -> LibraryScreen(model, open)
                         Destination.TV -> TvScreen(model)
                         Destination.SEARCH -> SearchScreen(model, search, open)
@@ -155,7 +160,7 @@ fun MainScreen(model: AppModel) {
                 exit = slideOutHorizontally { it } + fadeOut(),
                 modifier = Modifier.align(Alignment.CenterEnd),
             ) {
-                FloatingTabs(current, select, Modifier.systemBarsPadding().padding(end = 12.dp))
+                FloatingTabs(current, select, forYouCount, Modifier.systemBarsPadding().padding(end = 12.dp))
             }
             AnimatedVisibility(visible = popup, enter = fadeIn(), exit = fadeOut()) {
                 Box(
@@ -165,7 +170,7 @@ fun MainScreen(model: AppModel) {
                     contentAlignment = Alignment.Center,
                 ) {
                     SendingPopup(
-                        sending,
+                        sending, tvName,
                         tuck = { tucked = true },
                         cancel = { model.playback.dismiss() },
                         modifier = Modifier.sharedBounds(rememberSharedContentState(PLAYBACK_KEY), this@AnimatedVisibility),
@@ -184,7 +189,7 @@ private val POPUP_PHASES = setOf(Playback.Phase.SENDING, Playback.Phase.FOLLOWIN
 
 /** What's being sent to the TV, big, in the middle of the screen. */
 @Composable
-private fun SendingPopup(state: Playback.State, tuck: () -> Unit, cancel: () -> Unit, modifier: Modifier = Modifier) {
+private fun SendingPopup(state: Playback.State, tvName: String?, tuck: () -> Unit, cancel: () -> Unit, modifier: Modifier = Modifier) {
     val failed = state.phase == Playback.Phase.FAILED
     Surface(
         shape = RoundedCornerShape(28.dp),
@@ -203,6 +208,13 @@ private fun SendingPopup(state: Playback.State, tuck: () -> Unit, cancel: () -> 
                         Text(state.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Outlined.Tv, contentDescription = null, modifier = Modifier.size(18.dp), tint = Accent)
+                    Text(
+                        if (failed) "Couldn't play on ${tvName ?: "the TV"}" else "Playing on ${tvName ?: "the TV"}",
+                        style = MaterialTheme.typography.labelLarge, color = Accent,
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (failed) {
@@ -229,7 +241,7 @@ private fun SendingPopup(state: Playback.State, tuck: () -> Unit, cancel: () -> 
 
 /** The tabs as one see-through floating column: the open one filled in. */
 @Composable
-private fun FloatingTabs(current: Destination, select: (Destination) -> Unit, modifier: Modifier = Modifier) {
+private fun FloatingTabs(current: Destination, select: (Destination) -> Unit, forYouCount: Int, modifier: Modifier = Modifier) {
     FloatingSurface(shape = RoundedCornerShape(28.dp), modifier = modifier) {
         Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Destination.entries.forEach { destination ->
@@ -242,7 +254,13 @@ private fun FloatingTabs(current: Destination, select: (Destination) -> Unit, mo
                     modifier = Modifier.width(68.dp).height(60.dp).semantics { selected = on; role = Role.Tab },
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Icon(destination.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                        BadgedBox(badge = {
+                            if (destination == Destination.FOR_YOU && forYouCount > 0) {
+                                Badge { Text(if (forYouCount > 99) "99+" else "$forYouCount") }
+                            }
+                        }) {
+                            Icon(destination.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                        }
                         Spacer(Modifier.height(2.dp))
                         Text(destination.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }

@@ -2,6 +2,8 @@ package io.couchwire.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -29,6 +31,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -37,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.couchwire.app.model.AppModel
 import io.couchwire.core.model.Card
+import io.couchwire.core.model.MediaType
 import io.couchwire.core.model.Home
 import io.couchwire.core.model.Resume
 import io.couchwire.core.model.Row
@@ -98,7 +103,7 @@ fun HomeScreen(model: AppModel, state: HomeState, open: (Route) -> Unit, resume:
                 home == null -> Loading()
                 else -> LazyColumn(
                     state = state.list,
-                    contentPadding = PaddingValues(vertical = 16.dp),
+                    contentPadding = PaddingValues(top = 16.dp, bottom = BottomBarRoom),
                     verticalArrangement = Arrangement.spacedBy(28.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
@@ -212,7 +217,7 @@ fun CardGrid(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(130.dp),
         state = state,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = BottomBarRoom),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = modifier.fillMaxSize(),
@@ -293,7 +298,7 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
                 val cards = results.series + results.movies
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(130.dp), state = state.grid,
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = BottomBarRoom),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
@@ -317,22 +322,95 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
 
 // MARK: Library
 
+/** The Library's sections: what's saved, then what was rated, best first. */
+private data class LibrarySections(val saved: List<Card>, val rated: List<Pair<Int, List<Card>>>)
+
+/**
+ * Saved titles, then rated ones grouped by stars (5 first). The profile pills filter both: saved by any of them, and
+ * rated by all of them (each title under the lowest of their stars). It starts on the people watching.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(model: AppModel, open: (Route) -> Unit) {
-    val version by model.store.libraryVersion.collectAsState()
-    var items by remember { mutableStateOf<List<Card>?>(null) }
-    LaunchedEffect(version) { items = model.content.library() }
-    Scaffold(topBar = { TopAppBar(title = { Text("Library") }) }) { padding ->
+    val libraryVersion by model.store.libraryVersion.collectAsState()
+    val ratingsVersion by model.taste.ratingsVersion.collectAsState()
+    val profiles by model.taste.profiles.collectAsState()
+    val watching by model.watching.collectAsState()
+    var picked by remember { mutableStateOf(watching) }
+    val all = profiles.map { it.id }
+    val chosen = picked.filter { it in all }.ifEmpty { all }.ifEmpty { listOf("") }
+    var sections by remember { mutableStateOf<LibrarySections?>(null) }
+    LaunchedEffect(libraryVersion, ratingsVersion, chosen) {
+        val saved = model.store.libraryOf(chosen).map { it.card }
+        val byTitle = model.taste.allRatings().filter { it.profileId in chosen && it.stars in 1..5 }.groupBy { it.contentId }
+        val rated = byTitle.values
+            .filter { ratings -> ratings.map { it.profileId }.toSet().containsAll(chosen) }
+            .map { ratings ->
+                val first = ratings.maxBy { it.updatedAt }
+                ratings.minOf { it.stars } to Card(first.contentId, MediaType.of(first.type), first.name, poster = first.poster)
+            }
+            .groupBy({ it.first }, { it.second })
+            .toSortedMap(reverseOrder())
+            .map { (stars, cards) -> stars to cards.sortedBy { it.name.lowercase() } }
+        sections = LibrarySections(saved, rated)
+    }
+    Scaffold(topBar = {
+        TopAppBar(title = {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Library")
+                if (profiles.size > 1) {
+                    Spacer(Modifier.width(8.dp))
+                    profiles.forEach { profile ->
+                        ProfilePill(profile, on = profile.id in picked) {
+                            picked = if (profile.id in picked) picked - profile.id else picked + profile.id
+                        }
+                    }
+                }
+            }
+        })
+    }) { padding ->
         Box(Modifier.padding(padding)) {
-            val list = items
+            val shown = sections
             when {
-                list == null -> Loading()
-                list.isEmpty() -> EmptyState(Icons.Outlined.BookmarkBorder, "Your library is empty", "Tap the bookmark on a title to keep it here.")
-                else -> CardGrid(list, open)
+                shown == null -> Loading()
+                shown.saved.isEmpty() && shown.rated.isEmpty() ->
+                    EmptyState(Icons.Outlined.BookmarkBorder, "Your library is empty", "Tap the bookmark on a title to keep it here, or rate it with stars.")
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(130.dp),
+                    contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = BottomBarRoom),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    if (shown.saved.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "saved") { SectionTitle("Saved") }
+                        items(shown.saved, key = { "saved:${it.id}" }) { card -> PosterView(card) { open(Route.Title(card)) } }
+                    }
+                    for ((stars, cards) in shown.rated) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "stars:$stars") {
+                            SectionTitle("★".repeat(stars) + "☆".repeat(5 - stars), if (stars == 1) "1 star" else "$stars stars")
+                        }
+                        items(cards, key = { "rated:${it.id}" }) { card -> PosterView(card) { open(Route.Title(card)) } }
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun SectionTitle(text: String, description: String? = null) {
+    Text(
+        text, style = MaterialTheme.typography.titleLarge,
+        color = if (description != null) Color(0xFFFFCC00) else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(top = 8.dp).then(
+            if (description != null) Modifier.semantics { contentDescription = description } else Modifier,
+        ),
+    )
 }
 
 // MARK: Shared

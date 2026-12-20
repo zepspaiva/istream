@@ -46,6 +46,7 @@ class AppModel(context: Context) {
     val taste = TasteStore(database)
     val content = ContentService(store, http)
     val playback = Playback(scope, content, tv)
+    val recommendations = Recommendations(scope, content, taste, settings, context.cacheDir)
 
     private val _phase = MutableStateFlow(Phase.LOADING)
     val phase: StateFlow<Phase> = _phase.asStateFlow()
@@ -115,6 +116,7 @@ class AppModel(context: Context) {
         scope.launch {
             store.addAddons(urls)
             content.addonsChanged()
+            refreshRecommendations(reload = true)
             refreshPhase()
             if (inFront) becameActive()
         }
@@ -124,6 +126,7 @@ class AppModel(context: Context) {
         scope.launch {
             store.removeAddon(url)
             content.addonsChanged()
+            refreshRecommendations(reload = true)
         }
     }
 
@@ -131,6 +134,7 @@ class AppModel(context: Context) {
         scope.launch {
             store.moveAddons(order)
             content.addonsChanged()
+            refreshRecommendations(reload = true)
         }
     }
 
@@ -176,7 +180,15 @@ class AppModel(context: Context) {
      */
     private fun applyWho() {
         val all = taste.profiles.value.map { it.id }
-        store.setWho(_watching.value.filter { it in all }.ifEmpty { all })
+        val who = _watching.value.filter { it in all }.ifEmpty { all }
+        store.setWho(who)
+        recommendations.refresh(who)
+    }
+
+    /** For you, again: [reload] asks the add-ons for their trending lists again. */
+    fun refreshRecommendations(reload: Boolean = false) {
+        val all = taste.profiles.value.map { it.id }
+        recommendations.refresh(_watching.value.filter { it in all }.ifEmpty { all }, reload)
     }
 
     fun addProfile(name: String) {
@@ -214,6 +226,7 @@ class AppModel(context: Context) {
         scope.launch {
             if (stars <= 0) taste.clearRating(profileId, contentId)
             else taste.rate(listOf(Rating(profileId, contentId, type, stars, "stars", name, poster)))
+            refreshRecommendations()
         }
     }
 
@@ -243,6 +256,7 @@ class AppModel(context: Context) {
         val message = runCatching { store.restore(CouchwireBackup.decode(text)) }
             .getOrElse { return it.message ?: "That file couldn't be read." }
         content.addonsChanged()
+        refreshRecommendations(reload = true)
         refreshPhase()
         if (inFront) becameActive()
         return message
@@ -264,6 +278,7 @@ class AppModel(context: Context) {
             setOverLockScreen(true)
             settings.eraseAll()
             content.forgetAll()
+            recommendations.forget()
             setQuality("auto")
             _tmdbKey.value = null
             refreshPhase()
