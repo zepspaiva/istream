@@ -145,7 +145,7 @@ fun StarRow(stars: Int, size: Dp = 32.dp, onChange: (Int) -> Unit) {
                 Icon(
                     if (n <= stars) Icons.Filled.Star else Icons.Outlined.StarOutline,
                     contentDescription = "$n stars",
-                    tint = if (n <= stars) Color(0xFFFFCC00) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (n <= stars) palette.actionText else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(size),
                 )
             }

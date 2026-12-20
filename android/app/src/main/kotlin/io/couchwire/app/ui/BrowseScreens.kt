@@ -534,7 +534,7 @@ fun LibraryScreen(model: AppModel, open: (Route) -> Unit) {
 private fun SectionTitle(text: String, description: String? = null) {
     Text(
         text, style = MaterialTheme.typography.titleLarge,
-        color = if (description != null) Color(0xFFFFCC00) else MaterialTheme.colorScheme.onSurface,
+        color = if (description != null) palette.actionText else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(top = 8.dp).then(
             if (description != null) Modifier.semantics { contentDescription = description } else Modifier,
         ),

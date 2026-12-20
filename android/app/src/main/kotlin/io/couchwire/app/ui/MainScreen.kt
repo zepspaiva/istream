@@ -229,7 +229,7 @@ private fun SendingPopup(state: Playback.State, tvName: String?, tuck: () -> Uni
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (failed) {
-                        Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFFF9F0A))
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = palette.actionText)
                     } else {
                         CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
                     }

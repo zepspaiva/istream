@@ -171,7 +171,7 @@ fun NowPlayingPanel(model: AppModel, goToTv: () -> Unit, modifier: Modifier = Mo
                 )
                 when {
                     showSending && sending.phase == Playback.Phase.FAILED -> {
-                        Icon(Icons.Filled.Warning, contentDescription = sending.step, tint = Color(0xFFFF9F0A))
+                        Icon(Icons.Filled.Warning, contentDescription = sending.step, tint = palette.actionText)
                         IconButton(onClick = { model.playback.dismiss() }) { Icon(Icons.Filled.Close, contentDescription = "Hide") }
                     }
                     showSending -> {

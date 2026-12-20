@@ -164,7 +164,7 @@ private fun PickRow(
                         Text(facts, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         pick.imdb?.let {
                             Spacer(Modifier.width(6.dp))
-                            Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFCC00), modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.Star, contentDescription = null, tint = palette.actionText, modifier = Modifier.size(20.dp))
                             Text("IMDb $it", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         }
                     }
