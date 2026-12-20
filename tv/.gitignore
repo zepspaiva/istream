@@ -9,6 +9,7 @@ webos-icons.local/
 wallpaper.jpg
 wallpaper.jpeg
 wallpaper.png
+wallpaper-old.*
 
 # Build output
 out/
