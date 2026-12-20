@@ -24,6 +24,7 @@ class Settings(private val context: Context) {
         val watching = stringPreferencesKey("watching")
         val overLockScreen = booleanPreferencesKey("overLockScreen")
         val dismissed = stringSetPreferencesKey("dismissedPicks")
+        val recentSearches = stringPreferencesKey("recentSearches")
     }
 
     suspend fun tv(): Tv {
@@ -75,6 +76,13 @@ class Settings(private val context: Context) {
     suspend fun dismissed(): Set<String> = context.settingsStore.data.first()[Key.dismissed].orEmpty()
     suspend fun dismiss(keys: Collection<String>) = context.settingsStore.edit {
         it[Key.dismissed] = it[Key.dismissed].orEmpty() + keys
+    }
+
+    /** The last searches, newest first. */
+    suspend fun recentSearches(): List<String> =
+        context.settingsStore.data.first()[Key.recentSearches]?.split("\n")?.filter { it.isNotBlank() }.orEmpty()
+    suspend fun saveRecentSearches(list: List<String>) = context.settingsStore.edit {
+        if (list.isEmpty()) it.remove(Key.recentSearches) else it[Key.recentSearches] = list.joinToString("\n")
     }
 
     suspend fun eraseAll() = context.settingsStore.edit { it.clear() }

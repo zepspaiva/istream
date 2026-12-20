@@ -20,7 +20,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -33,7 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -87,20 +92,9 @@ fun HomeScreen(model: AppModel, state: HomeState, open: (Route) -> Unit, resume:
         }
     }
 
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { WhoIsWatchingHeader(model) },
-            actions = {
-                IconButton(onClick = { open(Route.Addons) }) { Icon(Icons.Outlined.Extension, contentDescription = "Add-ons") }
-                IconButton(onClick = { open(Route.Settings) }) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
-            },
-        )
-    }) { padding ->
-        // Room on the left for the floating tabs (the rows keep their own 16 dp).
-        PullToRefreshBox(
-            isRefreshing = refreshing, onRefresh = { refreshing = true },
-            modifier = Modifier.padding(padding).padding(start = TABS_ROOM - 16.dp),
-        ) {
+    // No top bar: settings, add-ons and who's watching are in the sidebar.
+    Scaffold { padding ->
+        PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true }, modifier = Modifier.padding(padding)) {
             val home = state.home
             when {
                 home == null && state.error != null -> ErrorState(state.error!!) { refreshing = true }
@@ -287,12 +281,27 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
     // Straight to typing: the empty field takes focus (and the keyboard comes up) when the tab opens.
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (state.text.isEmpty()) focus.requestFocus() }
-    // Room on the left for the floating tabs (the field and the grid keep their own 16 dp).
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(start = TABS_ROOM - 16.dp)) {
+    val recent by model.recentSearches.collectAsState()
+    // Opening a result keeps the search for next time.
+    val openResult: (Card) -> Unit = { card ->
+        model.rememberSearch(state.text)
+        open(Route.Title(card))
+    }
+    Box(Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         OutlinedTextField(
             value = state.text, onValueChange = { state.text = it }, singleLine = true,
             placeholder = { Text("Movies and series") },
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            trailingIcon = {
+                if (state.text.isNotEmpty()) {
+                    IconButton(onClick = { state.text = ""; focus.requestFocus() }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Clear")
+                    }
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { model.rememberSearch(state.text) }),
             modifier = Modifier.fillMaxWidth().padding(16.dp).focusRequester(focus),
         )
         val results = state.results
@@ -303,17 +312,17 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
                 val cards = results.series + results.movies
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(130.dp), state = state.grid,
-                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = BottomBarRoom),
+                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = BottomBarRoom + RECENT_ROW_ROOM),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     if (results.series.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) { Text("Series", style = MaterialTheme.typography.titleLarge) }
-                        items(results.series, key = { "s:${it.id}" }) { PosterView(it) { open(Route.Title(it)) } }
+                        items(results.series, key = { "s:${it.id}" }) { PosterView(it) { openResult(it) } }
                     }
                     if (results.movies.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) { Text("Movies", style = MaterialTheme.typography.titleLarge) }
-                        items(results.movies, key = { "m:${it.id}" }) { PosterView(it) { open(Route.Title(it)) } }
+                        items(results.movies, key = { "m:${it.id}" }) { PosterView(it) { openResult(it) } }
                     }
                 }
                 if (cards.isEmpty()) Unit
@@ -323,7 +332,36 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
             else -> EmptyState(Icons.Outlined.Search, "Search", "Movies and series from your add-ons.")
         }
     }
+    // Recent searches, as pills just above the keyboard (or at the bottom when it's down), within thumb's reach.
+    if (recent.isNotEmpty()) {
+        Surface(
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().navigationBarsPadding(),
+        ) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(recent, key = { it }) { query ->
+                    SuggestionChip(
+                        onClick = { state.text = query },
+                        label = { Text(query, maxLines = 1) },
+                        icon = { Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        modifier = Modifier.height(40.dp).animateItem(),
+                    )
+                }
+                item(key = "clear") {
+                    TextButton(onClick = model::forgetSearches) { Text("Clear") }
+                }
+            }
+        }
+    }
+    }
 }
+
+/** How tall the recent-searches row is, so the results can scroll clear of it. */
+private val RECENT_ROW_ROOM = 56.dp
 
 // MARK: Library
 
@@ -359,16 +397,16 @@ fun LibraryScreen(model: AppModel, open: (Route) -> Unit) {
             .map { (stars, cards) -> stars to cards.sortedBy { it.name.lowercase() } }
         sections = LibrarySections(saved, rated)
     }
-    Scaffold(topBar = {
-        TopAppBar(title = {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("Library")
-                if (profiles.size > 1) {
-                    Spacer(Modifier.width(8.dp))
+    // No top bar: when there's more than one profile, whose stars to show is a row of pills above the grid.
+    Scaffold { padding ->
+        Column(Modifier.padding(padding)) {
+            if (profiles.size > 1) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Ratings of", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     profiles.forEach { profile ->
                         ProfilePill(profile, on = profile.id in picked) {
                             picked = if (profile.id in picked) picked - profile.id else picked + profile.id
@@ -376,9 +414,6 @@ fun LibraryScreen(model: AppModel, open: (Route) -> Unit) {
                     }
                 }
             }
-        })
-    }) { padding ->
-        Box(Modifier.padding(padding)) {
             val shown = sections
             when {
                 shown == null -> Loading()

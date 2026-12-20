@@ -1,6 +1,9 @@
 package io.couchwire.app.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import io.couchwire.core.model.Card
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
@@ -29,15 +32,17 @@ import io.couchwire.core.tv.TvConnection.Status
 import kotlinx.coroutines.launch
 
 /**
- * The TV without its remote, as a few big buttons that fill the screen: on/off, Couchwire, volume, and the TV's inputs
- * (consoles and the like). Made to be used at a glance from the couch. Mirrors ios/Couchwire/Views/TVView.swift.
+ * The TV without its remote: what's playing as a big card with its controls, then a few big buttons: on/off,
+ * Couchwire, volume, and the TV's inputs (consoles and the like). Made to be used at a glance from the couch. Mirrors ios/Couchwire/Views/TVView.swift.
  */
 @Composable
-fun TvScreen(model: AppModel) {
+fun TvScreen(model: AppModel, openTitle: (Card) -> Unit) {
     val tv = model.tv
     val status by tv.status.collectAsState()
     val name by model.tvName.collectAsState()
     val power by tv.power.collectAsState()
+    val player by tv.state.collectAsState()
+    val now = player?.takeIf { status == Status.CONNECTED && it.isActive }
     val reachable = (status == Status.CONNECTED || status == Status.WAITING_FOR_APP) && power != TvConnection.Power.STANDBY
     var inputs by remember { mutableStateOf<List<TvInput>>(emptyList()) }
     var busy by remember { mutableStateOf<String?>(null) }
@@ -68,11 +73,16 @@ fun TvScreen(model: AppModel) {
         scope.launch { runCatching { tv.volume(change) } }
     }
 
-    // Room on the left for the floating tabs, and at the bottom for the playback bar.
+    // With nothing on, the buttons share the whole screen; with something on, it comes first as a big card and the
+    // page scrolls.
+    val playing = now != null
     Column(
-        Modifier.fillMaxSize().systemBarsPadding().padding(start = TABS_ROOM, top = 16.dp, end = 20.dp, bottom = 96.dp),
+        Modifier.fillMaxSize().systemBarsPadding()
+            .then(if (playing) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .padding(start = 16.dp, top = 16.dp, end = 20.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        val share = if (playing) Modifier.height(140.dp) else Modifier.weight(1f)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 if (reachable) Icons.Filled.Tv else Icons.Outlined.Tv, contentDescription = null, modifier = Modifier.size(32.dp),
@@ -86,8 +96,9 @@ fun TvScreen(model: AppModel) {
             TextButton(onClick = { model.forgetTv() }) { Text("Use another TV") }
         }
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        now?.let { NowPlayingCard(model, it, openTitle, Modifier.fillMaxWidth()) }
 
-        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(share.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (reachable) {
                 BigButton("Turn off", Icons.Outlined.PowerSettingsNew, busy == "off", busy == null, Modifier.weight(1f), danger = true) {
                     run("off") { it.turnOff() }
@@ -101,14 +112,14 @@ fun TvScreen(model: AppModel) {
                 launchTarget(TvConnection.APP_ID)
             }
         }
-        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(share.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             BigButton("Quieter", Icons.AutoMirrored.Filled.VolumeDown, false, true, Modifier.weight(1f)) { volume(TvConnection.Volume.DOWN) }
             BigButton("Mute", Icons.AutoMirrored.Filled.VolumeOff, false, true, Modifier.weight(1f)) { volume(TvConnection.Volume.MUTE) }
             BigButton("Louder", Icons.AutoMirrored.Filled.VolumeUp, false, true, Modifier.weight(1f)) { volume(TvConnection.Volume.UP) }
         }
         // The inputs, three to a row.
         for (row in inputs.chunked(3)) {
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(share.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 for (input in row) {
                     BigButton(input.name, inputIcon(input.name), busy == input.id, busy == null, Modifier.weight(1f)) {
                         launchTarget(input.id)

@@ -7,8 +7,9 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -31,6 +32,8 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import io.couchwire.core.tv.TvConnection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -55,10 +58,9 @@ private enum class Destination(val label: String, val icon: ImageVector) {
 }
 
 /**
- * Five destinations, as floating tabs on the left, each with its own stack of screens; the playback bar floating at
- * the bottom, and the popup while something is being sent to the TV.
+ * Five destinations, each with its own stack of screens, and the sidebar on the left (settings, who's watching, what's
+ * playing, the tabs); the popup while something is being sent to the TV.
  */
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MainScreen(model: AppModel) {
     var current by rememberSaveable { mutableStateOf(Destination.HOME) }
@@ -73,9 +75,8 @@ fun MainScreen(model: AppModel) {
         if ((route == Route.Settings || route == Route.Addons) && activity != null) whenUnlocked(activity) { stack.add(route) } else stack.add(route)
     }
     val back: () -> Unit = { stack.removeLastOrNull() }
-    // From Now Playing or the playback bar: the title's page, on top of the open tab (once, if it's already there).
+    // From the TV page's card: the title's page, on top of the open tab (once, if it's already there).
     val openTitle: (Card) -> Unit = { card ->
-        model.showNowPlaying.value = false
         val top = stack.lastOrNull()
         if (!(top is Route.Title && top.card.id == card.id)) stack.add(Route.Title(card))
     }
@@ -113,7 +114,7 @@ fun MainScreen(model: AppModel) {
         if (current == destination) stacks.getValue(destination).clear() else current = destination
     }
     // Sending something to the TV is the main thing going on: it shows as a popup in the middle until it plays (or the
-    // person tucks it away), then shrinks into the playback bar at the bottom.
+    // person tucks it away), then carries on in the sidebar.
     val sending by model.playback.state.collectAsState()
     val tvName by model.tvName.collectAsState()
     var tucked by remember { mutableStateOf(false) }
@@ -127,64 +128,73 @@ fun MainScreen(model: AppModel) {
     val forYouCount = model.recommendations.picks.collectAsState().value?.size ?: 0
     val showTabs = top !is Route.Title && top !is Route.Person
 
-    SharedTransitionLayout(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize()) {
-                when (val route = top) {
-                    is Route.Title -> key(route) { TitleScreen(model, route.card, open, back) }
-                    is Route.Catalog -> key(route) { CatalogScreen(model, route.row, open, back) }
-                    is Route.Person -> key(route) { PersonScreen(model, route, open, back) }
-                    Route.Addons -> AddonsScreen(model, back)
-                    Route.Settings -> SettingsScreen(model, open, back)
-                    null -> when (current) {
-                        Destination.HOME -> HomeScreen(model, home, open, ::resume)
-                        Destination.FOR_YOU -> ForYouScreen(model, open)
-                        Destination.LIBRARY -> LibraryScreen(model, open)
-                        Destination.TV -> TvScreen(model)
-                        Destination.SEARCH -> SearchScreen(model, search, open)
-                    }
+    // The TV page is where what's playing lives (the notification's tap lands there too).
+    val goToTv: () -> Unit = {
+        current = Destination.TV
+        stacks.getValue(Destination.TV).clear()
+    }
+    val nowPlayingAsked by model.showNowPlaying.collectAsState()
+    LaunchedEffect(nowPlayingAsked) {
+        if (nowPlayingAsked) {
+            goToTv()
+            model.showNowPlaying.value = false
+        }
+    }
+    val player by model.tv.state.collectAsState()
+    val status by model.tv.status.collectAsState()
+    val somethingOn = (sending.isVisible && sending.phase != Playback.Phase.PLAYING) ||
+        (player?.isActive == true && status == TvConnection.Status.CONNECTED)
+    // The sidebar is always there on the tabs; on a title's page only while something plays (its panel stays).
+    val sidebar = showTabs || somethingOn
+    val room by animateDpAsState(if (sidebar) TABS_ROOM else 0.dp, label = "room")
+
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().padding(start = room)) {
+            when (val route = top) {
+                is Route.Title -> key(route) { TitleScreen(model, route.card, open, back) }
+                is Route.Catalog -> key(route) { CatalogScreen(model, route.row, open, back) }
+                is Route.Person -> key(route) { PersonScreen(model, route, open, back) }
+                Route.Addons -> AddonsScreen(model, back)
+                Route.Settings -> SettingsScreen(model, open, back)
+                null -> when (current) {
+                    Destination.HOME -> HomeScreen(model, home, open, ::resume)
+                    Destination.FOR_YOU -> ForYouScreen(model, open)
+                    Destination.LIBRARY -> LibraryScreen(model, open)
+                    Destination.TV -> TvScreen(model, openTitle)
+                    Destination.SEARCH -> SearchScreen(model, search, open)
                 }
             }
-            Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-                RatingPromptCard(model)
-                AnimatedVisibility(visible = !popup, enter = fadeIn(), exit = fadeOut()) {
-                    PlaybackBar(
-                        model, openTitle,
-                        Modifier.sharedBounds(rememberSharedContentState(PLAYBACK_KEY), this@AnimatedVisibility),
-                    )
-                }
-            }
-            AnimatedVisibility(
-                visible = showTabs,
-                enter = slideInHorizontally { -it } + fadeIn(),
-                exit = slideOutHorizontally { -it } + fadeOut(),
-                modifier = Modifier.align(Alignment.CenterStart),
+            RatingPromptCard(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        }
+        AnimatedVisibility(
+            visible = sidebar,
+            enter = slideInHorizontally { -it } + fadeIn(),
+            exit = slideOutHorizontally { -it } + fadeOut(),
+        ) {
+            Sidebar(
+                model, showNavigation = showTabs, open = open, goToTv = goToTv,
+                tabs = { FloatingTabs(current, select, forYouCount) },
+            )
+        }
+        AnimatedVisibility(
+            visible = popup,
+            enter = fadeIn() + scaleIn(initialScale = 0.85f),
+            // Off towards the sidebar, where it carries on.
+            exit = fadeOut() + scaleOut(targetScale = 0.2f, transformOrigin = TransformOrigin(0f, 0.35f)),
+        ) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable(interactionSource = null, indication = null) { tucked = true },
+                contentAlignment = Alignment.Center,
             ) {
-                FloatingTabs(current, select, forYouCount, Modifier.systemBarsPadding().padding(start = 12.dp))
-            }
-            AnimatedVisibility(visible = popup, enter = fadeIn(), exit = fadeOut()) {
-                Box(
-                    Modifier.fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.55f))
-                        .clickable(interactionSource = null, indication = null) { tucked = true },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    SendingPopup(
-                        sending, tvName,
-                        tuck = { tucked = true },
-                        cancel = { model.playback.dismiss() },
-                        modifier = Modifier.sharedBounds(rememberSharedContentState(PLAYBACK_KEY), this@AnimatedVisibility),
-                    )
-                }
+                SendingPopup(sending, tvName, tuck = { tucked = true }, cancel = { model.playback.dismiss() })
             }
         }
     }
-    val nowPlaying by model.showNowPlaying.collectAsState()
-    if (nowPlaying) NowPlayingSheet(model, openTitle) { model.showNowPlaying.value = false }
 }
 
 
-private const val PLAYBACK_KEY = "playback"
 private val POPUP_PHASES = setOf(Playback.Phase.SENDING, Playback.Phase.FOLLOWING, Playback.Phase.FAILED)
 
 /** What's being sent to the TV, big, in the middle of the screen. */
@@ -239,19 +249,19 @@ private fun SendingPopup(state: Playback.State, tvName: String?, tuck: () -> Uni
     }
 }
 
-/** The tabs as one see-through floating column: the open one filled in. */
+/** The tabs as one see-through floating column: the open one filled in the primary colour. */
 @Composable
-private fun FloatingTabs(current: Destination, select: (Destination) -> Unit, forYouCount: Int, modifier: Modifier = Modifier) {
-    FloatingSurface(shape = RoundedCornerShape(28.dp), modifier = modifier) {
+private fun FloatingTabs(current: Destination, select: (Destination) -> Unit, forYouCount: Int) {
+    FloatingSurface(shape = RoundedCornerShape(28.dp), modifier = Modifier.width(SIDEBAR_WIDTH)) {
         Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Destination.entries.forEach { destination ->
                 val on = current == destination
                 Surface(
                     onClick = { select(destination) },
                     shape = RoundedCornerShape(22.dp),
-                    color = if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                    contentColor = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.width(68.dp).height(60.dp).semantics { selected = on; role = Role.Tab },
+                    color = if (on) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth().height(60.dp).semantics { selected = on; role = Role.Tab },
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         BadgedBox(badge = {

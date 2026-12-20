@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 const val TAG = "Couchwire"
+const val MAX_RECENT_SEARCHES = 10
 
 /**
  * The app's state: the person's add-ons and library (on the device), the TV, what's playing. Decides which screen
@@ -73,6 +74,7 @@ class AppModel(context: Context) {
             _quality.value = settings.quality()
             _tmdbKey.value = settings.tmdbKey()
             _overLockScreen.value = settings.overLockScreen()
+            _recentSearches.value = settings.recentSearches()
             taste.load()
             val known = taste.profiles.value.map { it.id }.toSet()
             _watching.value = settings.watching().filter { it in known }.toSet()
@@ -230,6 +232,24 @@ class AppModel(context: Context) {
         }
     }
 
+    private val _recentSearches = MutableStateFlow<List<String>>(emptyList())
+    /** Newest first, at most [MAX_RECENT_SEARCHES]. */
+    val recentSearches: StateFlow<List<String>> = _recentSearches.asStateFlow()
+
+    /** Keeps a search the person used (opened a result from, or sent with the keyboard). */
+    fun rememberSearch(text: String) {
+        val query = text.trim().replace(Regex("\\s+"), " ")
+        if (query.length < 2) return
+        val next = (listOf(query) + _recentSearches.value.filterNot { it.equals(query, ignoreCase = true) }).take(MAX_RECENT_SEARCHES)
+        _recentSearches.value = next
+        scope.launch { settings.saveRecentSearches(next) }
+    }
+
+    fun forgetSearches() {
+        _recentSearches.value = emptyList()
+        scope.launch { settings.saveRecentSearches(emptyList()) }
+    }
+
     private val _overLockScreen = MutableStateFlow(true)
     /** Couchwire shows on top of the lock screen; the rest of the tablet keeps its PIN. */
     val overLockScreen: StateFlow<Boolean> = _overLockScreen.asStateFlow()
@@ -279,6 +299,7 @@ class AppModel(context: Context) {
             settings.eraseAll()
             content.forgetAll()
             recommendations.forget()
+            _recentSearches.value = emptyList()
             setQuality("auto")
             _tmdbKey.value = null
             refreshPhase()

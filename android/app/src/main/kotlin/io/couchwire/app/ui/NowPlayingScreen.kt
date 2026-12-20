@@ -40,102 +40,69 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
- * The remote for what's playing on the TV: the place, pause, ±10 s, audio, subtitles, volume and off. A sheet over the
- * app. Mirrors NowPlayingView.swift.
+ * What the TV is playing, as the TV page's big top card: the artwork (tap for the title's page), the place, pause and
+ * ±10 s, audio and subtitles, and stop. Mirrors NowPlayingView.swift; volume and power are the TV page's own buttons.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NowPlayingSheet(model: AppModel, openTitle: (Card) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        NowPlaying(model, openTitle, onDismiss)
-    }
-}
-
-@Composable
-private fun NowPlaying(model: AppModel, openTitle: (Card) -> Unit, close: () -> Unit) {
-    val player by model.tv.state.collectAsState()
-    val status by model.tv.status.collectAsState()
+fun NowPlayingCard(model: AppModel, now: PlayerState, openTitle: (Card) -> Unit, modifier: Modifier = Modifier) {
     val tracks by model.tv.tracks.collectAsState()
-    val now = player?.takeIf { status == TvConnection.Status.CONNECTED && it.isActive }
-    val haptics = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
     // Where the tablet last asked the TV to go, shared by the timeline and the ±10 s buttons.
     val sentTo = remember { mutableStateOf<Double?>(null) }
-    fun tvCall(action: suspend TvConnection.() -> Unit) {
-        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-        scope.launch { runCatching { model.tv.action() } }
-    }
-
-    Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(
-            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(22.dp),
-        ) {
-            if (now != null) {
-                val card = now.titleCard()
-                val artwork = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
-                Artwork(now.artworkUrl, if (card != null) artwork.clickable { openTitle(card) } else artwork, now.name)
-                Heading(now)
-                if (card != null) {
-                    FilledTonalButton(onClick = { openTitle(card) }) {
-                        Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (card.type == io.couchwire.core.model.MediaType.SERIES) "About this show" else "About this movie")
+    val card = now.titleCard()
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier) {
+        BoxWithConstraints {
+            val wide = maxWidth > 720.dp
+            val artwork = @Composable { m: Modifier ->
+                val shape = Modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(18.dp))
+                Artwork(now.artworkUrl, m.then(if (card != null) shape.clickable { openTitle(card) } else shape), now.name)
+            }
+            val controls = @Composable { m: Modifier ->
+                Column(m, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Heading(now)
+                    Timeline(model, now, sentTo)
+                    Transport(model, now, sentTo)
+                    Choices(model, tracks.audio, tracks.subs)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (card != null) {
+                            FilledTonalButton(onClick = { openTitle(card) }, modifier = Modifier.weight(1f).height(48.dp)) {
+                                Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (card.type == io.couchwire.core.model.MediaType.SERIES) "About this show" else "About this movie")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { model.tv.stopVideo() },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.weight(1f).height(48.dp),
+                        ) {
+                            Icon(Icons.Filled.Stop, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Stop")
+                        }
                     }
                 }
-                Timeline(model, now, sentTo)
-                Transport(model, now, sentTo)
-                Choices(model, tracks.audio, tracks.subs)
+            }
+            if (wide) {
+                Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    artwork(Modifier.weight(1f))
+                    controls(Modifier.weight(1f))
+                }
             } else {
-                EmptyState(Icons.Outlined.Tv, "Nothing playing", waitingText(status))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RoundButton(Icons.AutoMirrored.Filled.VolumeDown, "Volume down", Modifier.weight(1f)) {
-                    tvCall { volume(TvConnection.Volume.DOWN) }
-                }
-                RoundButton(Icons.AutoMirrored.Filled.VolumeOff, "Mute", Modifier.weight(1f)) {
-                    tvCall { volume(TvConnection.Volume.MUTE) }
-                }
-                RoundButton(Icons.AutoMirrored.Filled.VolumeUp, "Volume up", Modifier.weight(1f)) {
-                    tvCall { volume(TvConnection.Volume.UP) }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val danger = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                if (now != null) {
-                    OutlinedButton(onClick = { model.tv.stopVideo(); close() }, colors = danger, modifier = Modifier.weight(1f).height(48.dp)) {
-                        Icon(Icons.Filled.Stop, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Stop")
-                    }
-                }
-                OutlinedButton(onClick = { tvCall { turnOff() }; close() }, colors = danger, modifier = Modifier.weight(1f).height(48.dp)) {
-                    Icon(Icons.Filled.PowerSettingsNew, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Turn off TV")
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    artwork(Modifier.fillMaxWidth())
+                    controls(Modifier.fillMaxWidth())
                 }
             }
         }
     }
 }
 
-private fun waitingText(status: TvConnection.Status) = when (status) {
-    TvConnection.Status.OFF -> "The TV is off."
-    TvConnection.Status.NEEDS_PAIRING -> "Allow this tablet on the TV."
-    TvConnection.Status.WAITING_FOR_APP -> "Couchwire isn't open on the TV."
-    else -> "Connecting to the TV…"
-}
-
 @Composable
 private fun Heading(now: PlayerState) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(now.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(now.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         now.episodeLine?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val waiting = when {
             now.screen == "intro" -> "Starting on the TV"
@@ -269,17 +236,6 @@ private fun TrackMenu(
     }
 }
 
-@Composable
-private fun RoundButton(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        modifier = modifier.height(48.dp),
-    ) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = label) }
-    }
-}
 
 private fun clock(seconds: Double): String {
     val total = seconds.toLong()

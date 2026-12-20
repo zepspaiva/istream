@@ -47,10 +47,10 @@ fun FloatingSurface(
     shape: Shape,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    border: BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
     content: @Composable () -> Unit,
 ) {
     val color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
-    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     if (onClick != null) {
         Surface(onClick = onClick, shape = shape, color = color, border = border, modifier = modifier, content = content)
     } else {
@@ -58,8 +58,8 @@ fun FloatingSurface(
     }
 }
 
-/** Room left at the end of a scrolling list so its last items can scroll clear of the floating playback bar. */
-val BottomBarRoom = 112.dp
+/** Room left at the end of a scrolling list (clear of the "How was it?" card when it shows). */
+val BottomBarRoom = 40.dp
 
-/** Room left on the left of a screen that the floating tabs would otherwise cover. */
-val TABS_ROOM = 104.dp
+/** The sidebar's share of the screen on the left (its panels and their margins). */
+val TABS_ROOM = 108.dp

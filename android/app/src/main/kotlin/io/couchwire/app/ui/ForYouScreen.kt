@@ -44,7 +44,8 @@ fun ForYouScreen(model: AppModel, open: (Route) -> Unit) {
     var kind by rememberSaveable { mutableStateOf(MediaType.MOVIE) }
     LaunchedEffect(loading) { if (!loading) pulled = false }
 
-    Scaffold(topBar = { TopAppBar(title = { WhoIsWatchingHeader(model) }) }) { padding ->
+    // No top bar: who's watching is in the sidebar.
+    Scaffold { padding ->
         PullToRefreshBox(
             isRefreshing = pulled && loading,
             onRefresh = { pulled = true; model.refreshRecommendations(reload = true) },
@@ -54,7 +55,7 @@ fun ForYouScreen(model: AppModel, open: (Route) -> Unit) {
             val list = all?.filter { it.card.type == kind }
             Column(Modifier.fillMaxSize()) {
             if (!all.isNullOrEmpty()) {
-                SingleChoiceSegmentedButtonRow(Modifier.padding(start = TABS_ROOM, end = 16.dp, top = 4.dp, bottom = 8.dp)) {
+                SingleChoiceSegmentedButtonRow(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) {
                     listOf(MediaType.MOVIE to "Movies", MediaType.SERIES to "Series").forEachIndexed { index, (type, label) ->
                         SegmentedButton(
                             selected = kind == type,
@@ -76,8 +77,7 @@ fun ForYouScreen(model: AppModel, open: (Route) -> Unit) {
                         "genres with titles the people watching rated well. Rate a few titles to get some.",
                 )
                 else -> LazyColumn(
-                    // Room on the left for the floating tabs, at the bottom for the playback bar.
-                    contentPadding = PaddingValues(start = TABS_ROOM, top = 4.dp, end = 16.dp, bottom = BottomBarRoom),
+                    contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = BottomBarRoom),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
