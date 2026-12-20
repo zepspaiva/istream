@@ -54,6 +54,19 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
                     trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
                     modifier = Modifier.clickableRow { open(Route.Addons) },
                 )
+                SectionTitle("Appearance")
+                AppearanceSettings(model)
+
+                SectionTitle("Resting screen")
+                RestingSettings(model)
+                SecondClockSettings(model)
+
+                SectionTitle("Weather")
+                WeatherSettings(model)
+
+                SectionTitle("Calendars")
+                CalendarSettings(model)
+
                 SectionTitle("Stream quality")
                 qualities.forEach { (value, label) ->
                     ListItem(
@@ -66,7 +79,7 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
 
                 SectionTitle("Profiles")
                 ProfilesSettings(model)
-                Footer("Each person's stars and swipes are their own; the library and Continue watching are shared. Choose who's watching at the top of Home.")
+                Footer("Each person's stars are their own; the library and Continue watching are shared. Choose who's watching at the top of Watch.")
 
                 SectionTitle("Cast pages")
                 TmdbKeyField(model)

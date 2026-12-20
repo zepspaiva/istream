@@ -55,6 +55,7 @@ class AppModel(context: Context) {
     val house = HouseModel(scope, settings, http)
     val music = MusicModel(context)
     val spotify = SpotifyAccount(scope, settings, http)
+    val wall = WallModel(scope, settings, http)
 
     private val _phase = MutableStateFlow(Phase.LOADING)
     val phase: StateFlow<Phase> = _phase.asStateFlow()
@@ -343,6 +344,7 @@ class AppModel(context: Context) {
             setQuality("auto")
             _tmdbKey.value = null
             house.forget()
+            wall.reload()
             refreshPhase()
         }
     }

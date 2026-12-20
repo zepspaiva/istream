@@ -35,7 +35,17 @@ class Settings(private val context: Context) {
         val spotifyRefresh = stringPreferencesKey("spotifyRefresh")
         val spotifyExpiresAt = stringPreferencesKey("spotifyExpiresAt")
         val spotifyPending = stringPreferencesKey("spotifyPendingSignIn")
+        val wall = stringPreferencesKey("wall")
+        val calendars = stringPreferencesKey("calendars")
     }
+
+    /** The wall tablet's settings (appearance, resting screen, weather place, second clock), as JSON. */
+    suspend fun wall(): String? = context.settingsStore.data.first()[Key.wall]
+    suspend fun saveWall(json: String) = context.settingsStore.edit { it[Key.wall] = json }
+
+    /** The calendars' names and secret iCal addresses, as JSON. Kept only here: never logged, never in the backup file. */
+    suspend fun calendars(): String? = context.settingsStore.data.first()[Key.calendars]
+    suspend fun saveCalendars(json: String) = context.settingsStore.edit { it[Key.calendars] = json }
 
     suspend fun tv(): Tv {
         val prefs = context.settingsStore.data.first()

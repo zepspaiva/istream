@@ -29,6 +29,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import io.couchwire.app.model.AppModel
 import io.couchwire.app.ui.CouchwireTheme
+import io.couchwire.app.ui.rememberNow
+import androidx.compose.runtime.remember
 import io.couchwire.app.ui.FindTvScreen
 import io.couchwire.app.ui.MainScreen
 import io.couchwire.app.ui.WelcomeScreen
@@ -61,7 +63,12 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            CouchwireTheme {
+            // Day or evening colours: the Appearance setting, sunset and sunrise from the weather, or 20:00 and 07:00.
+            val wall by model.wall.state.collectAsState()
+            val weather by model.wall.weather.collectAsState()
+            val now = rememberNow()
+            val evening = remember(wall.appearance, weather, now.hour, now.minute) { model.wall.isEvening(now) }
+            CouchwireTheme(evening = evening) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Root(model)
                 }
