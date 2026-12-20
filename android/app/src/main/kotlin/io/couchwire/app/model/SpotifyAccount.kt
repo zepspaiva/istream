@@ -8,6 +8,7 @@ import android.util.Log
 import io.couchwire.app.data.Settings
 import io.couchwire.core.spotify.Spotify
 import io.couchwire.core.spotify.SpotifyDevice
+import io.couchwire.core.spotify.SpotifyPlaylist
 import io.couchwire.core.spotify.SpotifyException
 import io.couchwire.core.spotify.SpotifyTokens
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,10 @@ class SpotifyAccount(private val scope: CoroutineScope, private val settings: Se
         val error: String? = null,
         /** The speakers chosen in Settings to show in the app; null: all of them. */
         val chosen: List<Speaker>? = null,
+        /** The person's playlists; null until read. */
+        val playlists: List<SpotifyPlaylist>? = null,
+        /** Why the playlists didn't load. */
+        val playlistsProblem: String? = null,
     ) {
         val playingOn get() = devices?.firstOrNull { it.active }
 
@@ -156,6 +161,31 @@ class SpotifyAccount(private val scope: CoroutineScope, private val settings: Se
             val o = item as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
             fun str(key: String) = (o[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
             Speaker(str("id") ?: return@mapNotNull null, str("name") ?: return@mapNotNull null)
+        }
+    }
+
+    /** Reads the playlists (again). */
+    fun loadPlaylists() {
+        scope.launch {
+            var problem: String? = null
+            val list = authorized({ problem = it }) { api, access -> api.playlists(access) }
+            _state.update { it.copy(playlists = list ?: it.playlists, playlistsProblem = if (list == null) problem ?: it.playlistsProblem else null) }
+        }
+    }
+
+    /**
+     * Plays [playlist] from the start on [device], or on the speaker playing now, or else the first speaker the app
+     * shows; [done] gets null when Spotify took it, else what went wrong.
+     */
+    fun play(playlist: SpotifyPlaylist, device: SpotifyDevice? = null, done: (String?) -> Unit) {
+        val s = _state.value
+        val target = device ?: s.playingOn ?: s.shown?.firstOrNull()
+        scope.launch {
+            var problem: String? = null
+            authorized({ problem = it }) { api, access -> api.playContext(access, playlist.uri, target?.id) }
+            done(problem)
+            kotlinx.coroutines.delay(1_500)
+            refresh()
         }
     }
 

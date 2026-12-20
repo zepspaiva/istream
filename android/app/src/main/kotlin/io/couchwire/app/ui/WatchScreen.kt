@@ -64,9 +64,9 @@ class WatchState {
 }
 
 /**
- * Watch: the search field and who's watching at the top; then Tonight's pick (the best suggestion for the people
- * watching) beside the shelves For you, Continue, Library, To watch and Browse. Typing a search shows its results in
- * their place.
+ * Watch: the search field and who's watching at the top; then the shelves For you, Continue, Library, To watch and
+ * Browse, with Tonight's pick (the best suggestion for the people watching) on the right of For you. Typing a search
+ * shows its results in their place.
  */
 @Composable
 fun WatchScreen(model: AppModel, state: WatchState, open: (Route) -> Unit, resume: (Resume) -> Unit) {
@@ -94,8 +94,6 @@ fun WatchScreen(model: AppModel, state: WatchState, open: (Route) -> Unit, resum
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             val picks by model.recommendations.picks.collectAsState()
             val pick = picks?.firstOrNull()
-            // Only on For you: the other shelves get the whole width for browsing.
-            if (pick != null && state.shelf == Shelf.FOR_YOU) TonightsPick(model, pick, open, Modifier.width(388.dp).fillMaxHeight())
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(
                     Modifier.horizontalScrollIfNeeded().semantics { role = Role.Tab },
@@ -119,6 +117,8 @@ fun WatchScreen(model: AppModel, state: WatchState, open: (Route) -> Unit, resum
                     }
                 }
             }
+            // On the right, and only on For you: the other shelves get the whole width, and the pills stay put.
+            if (pick != null && state.shelf == Shelf.FOR_YOU) TonightsPick(model, pick, open, Modifier.width(388.dp).fillMaxHeight())
         }
     }
 }

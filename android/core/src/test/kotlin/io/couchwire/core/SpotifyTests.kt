@@ -19,7 +19,7 @@ import org.junit.Test
 import java.security.MessageDigest
 import java.util.Base64
 
-/** Speakers and sign-in against a made-up Spotify served locally (made-up ids, tokens and speakers). */
+/** Speakers, playlists and sign-in against a made-up Spotify served locally (made-up ids, tokens and speakers). */
 class SpotifyTests {
     private val server = MockWebServer()
     private val seen = mutableListOf<RecordedRequest>()
@@ -33,7 +33,11 @@ class SpotifyTests {
                         else """{"access_token":"a1","refresh_token":"r1","expires_in":3600}"""
                     "/v1/me/player/devices" -> if (request.headers["Authorization"] == "Bearer expired") return MockResponse.Builder().code(401).build()
                         else """{"devices":[{"id":"k","is_active":true,"name":"Kitchen","type":"Speaker","volume_percent":40},{"id":"e","is_active":false,"name":"Everywhere","type":"CastAudio"}]}"""
-                    "/v1/me/player" -> return MockResponse.Builder().code(204).build()
+                    "/v1/me/player", "/v1/me/player/play" -> return MockResponse.Builder().code(204).build()
+                    "/v1/me/playlists" -> if (request.headers["Authorization"] == "Bearer old-scope") return MockResponse.Builder().code(403)
+                        .body("""{"error":{"status":403,"message":"Insufficient client scope"}}""").build()
+                        else """{"items":[{"id":"p1","name":"Sunday","uri":"spotify:playlist:p1","images":[{"url":"https://img/1"}],"owner":{"display_name":"José"},"items":{"total":12}},
+                            {"id":"p2","name":"Old shape","uri":"spotify:playlist:p2","images":null,"tracks":{"total":3}}],"next":null}"""
                     else -> return MockResponse.Builder().code(404).build()
                 }
                 return MockResponse.Builder().body(body).build()
@@ -81,6 +85,25 @@ class SpotifyTests {
             fail()
         } catch (e: SpotifyException) {
             assertTrue(e.signedOut)
+        }
+    }
+
+    @Test fun playlistsAndPlayingOne() = runBlocking {
+        val list = spotify().playlists("a1")
+        assertEquals(listOf("Sunday", "Old shape"), list.map { it.name })
+        assertEquals("https://img/1", list[0].image)
+        assertEquals(12, list[0].songs)
+        assertEquals(3, list[1].songs)
+        assertEquals(null, list[1].image)
+        spotify().playContext("a1", "spotify:playlist:p1", "k")
+        val play = seen.last()
+        assertEquals("k", play.url.queryParameter("device_id"))
+        assertTrue(play.body!!.utf8().contains("spotify:playlist:p1"))
+        try {
+            spotify().playlists("old-scope")
+            fail()
+        } catch (e: SpotifyException) {
+            assertTrue(e.needsSignIn)
         }
     }
 }

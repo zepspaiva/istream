@@ -27,14 +27,17 @@ import java.security.SecureRandom
 import java.util.Base64
 
 // Spotify's Web API, for what the tablet's Spotify app doesn't tell other apps: which speaker (Spotify Connect device)
-// it plays on, the other speakers, and moving the music to one. Signed in with the person's own Spotify developer app
-// (its Client ID, no secret: PKCE), the tokens kept on the tablet.
+// it plays on, the other speakers, moving the music to one, and the person's playlists, to start one. Signed in with
+// the person's own Spotify developer app (its Client ID, no secret: PKCE), the tokens kept on the tablet.
 
 data class SpotifyDevice(val id: String, val name: String, val type: String, val active: Boolean, val volume: Int?)
 
+/** One of the person's playlists (their own and the ones they follow). */
+data class SpotifyPlaylist(val id: String, val name: String, val uri: String, val image: String?, val owner: String?, val songs: Int?)
+
 data class SpotifyTokens(val access: String, val refresh: String, val expiresAt: Long)
 
-class SpotifyException(message: String, val signedOut: Boolean = false) : IOException(message)
+class SpotifyException(message: String, val signedOut: Boolean = false, val needsSignIn: Boolean = false) : IOException(message)
 
 class Spotify(
     private val http: OkHttpClient,
@@ -128,6 +131,30 @@ class Spotify(
         if (code !in 200..299) throw problem(code, text)
     }
 
+    /** The person's playlists, as Spotify orders them (up to [max]). */
+    suspend fun playlists(access: String, max: Int = 100): List<SpotifyPlaylist> {
+        val all = mutableListOf<SpotifyPlaylist>()
+        var offset = 0
+        while (all.size < max) {
+            val json = get("me/playlists?limit=50&offset=$offset", access) ?: break
+            val page = playlistsPage(json)
+            all += page
+            if (page.size < 50 || json["next"]?.let(::string) == null) break
+            offset += 50
+        }
+        return all.take(max)
+    }
+
+    /** Plays a playlist (or album) from the start, on [deviceId] or wherever Spotify plays now. */
+    suspend fun playContext(access: String, uri: String, deviceId: String?) {
+        val url = api.resolve("me/player/play")!!.newBuilder().apply { if (deviceId != null) addQueryParameter("device_id", deviceId) }.build()
+        val body = buildJsonObject { put("context_uri", uri) }
+        val (code, text) = send(
+            Request.Builder().url(url).header("Authorization", "Bearer $access").put(body.toString().toRequestBody(JSON)).build(),
+        )
+        if (code !in 200..299) throw problem(code, text)
+    }
+
     private suspend fun get(path: String, access: String): JsonObject? {
         val (code, text) = send(Request.Builder().url(api.resolve(path)!!).header("Authorization", "Bearer $access").get().build())
         if (code == 204) return null
@@ -137,10 +164,13 @@ class Spotify(
 
     private fun problem(code: Int, text: String): SpotifyException {
         val message = runCatching { string(lenientJson.parseToJsonElement(text).obj?.get("error").obj?.get("message")) }.getOrNull()
-        return when (code) {
-            401 -> SpotifyException("Spotify signed Couchwire out. Sign in again in Settings.", signedOut = true)
-            403 -> SpotifyException("Spotify refused: ${message ?: "is your account added under User Management in your developer app?"}")
-            404 -> SpotifyException("That speaker isn't available any more.")
+        return when {
+            // Signed in before Couchwire asked to read playlists: the sign-in has to be done again.
+            code == 403 && message?.contains("scope", ignoreCase = true) == true ->
+                SpotifyException("Sign in to Spotify again in Settings, so Couchwire can read your playlists.", needsSignIn = true)
+            code == 401 -> SpotifyException("Spotify signed Couchwire out. Sign in again in Settings.", signedOut = true)
+            code == 403 -> SpotifyException("Spotify refused: ${message ?: "is your account added under User Management in your developer app?"}")
+            code == 404 -> SpotifyException(message?.takeIf { it.contains("device", ignoreCase = true) }?.let { "No speaker is playing: choose one under Speakers." } ?: "That speaker isn't available any more.")
             else -> SpotifyException("Spotify had a problem ($code${message?.let { ": $it" } ?: ""}).")
         }
     }
@@ -160,7 +190,21 @@ class Spotify(
     companion object {
         /** Add this, exactly, to the developer app's Redirect URIs. */
         const val REDIRECT_URI = "couchwire-spotify://callback"
-        const val SCOPES = "user-read-playback-state user-modify-playback-state"
+        const val SCOPES = "user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative"
+
+        /** A page of GET me/playlists. Spotify renamed the playlist's `tracks` to `items` in 2026; both are read. */
+        fun playlistsPage(json: JsonObject): List<SpotifyPlaylist> = json["items"].arr.mapNotNull { item ->
+            val o = item.obj ?: return@mapNotNull null
+            val count = (o["items"].obj ?: o["tracks"].obj)?.let { int(it["total"]) }
+            SpotifyPlaylist(
+                id = string(o["id"]) ?: return@mapNotNull null,
+                name = string(o["name"]) ?: "Playlist",
+                uri = string(o["uri"]) ?: return@mapNotNull null,
+                image = o["images"].arr.firstNotNullOfOrNull { string(it.obj?.get("url")) },
+                owner = string(o["owner"].obj?.get("display_name")),
+                songs = count,
+            )
+        }
         private val JSON = "application/json".toMediaType()
 
         private fun random(bytes: Int): String {

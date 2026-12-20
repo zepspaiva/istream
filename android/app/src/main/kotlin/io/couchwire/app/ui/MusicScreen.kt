@@ -1,5 +1,19 @@
 package io.couchwire.app.ui
 
+import io.couchwire.core.spotify.SpotifyDevice
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -39,8 +53,8 @@ import kotlin.math.roundToInt
 
 /**
  * Music: Remote's twin for the tablet's Spotify. The big card has what plays (album art, song, artist, the place in
- * the song, previous, play/pause, next); on the right, the volume and the dark Speakers card (where it plays, the
- * other speakers, Open Spotify, the Jam's code).
+ * the song, previous, play/pause, next); on the right, the volume, the dark Speakers card (where it plays; a tap
+ * opens the other speakers, Open Spotify and the Jam's code) and the person's playlists, to start one.
  */
 @Composable
 fun MusicScreen(model: AppModel, open: (Route) -> Unit) {
@@ -53,8 +67,9 @@ fun MusicScreen(model: AppModel, open: (Route) -> Unit) {
             if (now != null) Playing(model, now, account) else NotPlaying(model, state)
         }
         Column(Modifier.width(372.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            MusicVolume(model, now, Modifier.fillMaxWidth().weight(1f))
-            Speakers(model, now, account, house.jamLink, open, jam = { showJam = true }, Modifier.fillMaxWidth().weight(1.15f))
+            MusicVolume(model, now)
+            Speakers(model, now, account, house.jamLink, open, jam = { showJam = true })
+            Playlists(model, account, open, Modifier.fillMaxWidth().weight(1f))
         }
     }
     val jamLink = house.jamLink
@@ -161,82 +176,166 @@ private fun ColumnScope.NotPlaying(model: AppModel, state: MusicModel.State) {
     }
 }
 
-/** Louder, mute, quieter, as on Remote, for Spotify's volume on whichever speaker plays. */
+/** Quieter, mute, louder in one row, for Spotify's volume on whichever speaker plays. */
 @Composable
-private fun MusicVolume(model: AppModel, now: MusicModel.NowPlaying?, modifier: Modifier) {
+private fun MusicVolume(model: AppModel, now: MusicModel.NowPlaying?) {
     val music = model.music
     val haptics = LocalHapticFeedback.current
     // The level before Mute, to bring back.
     var beforeMute by remember { mutableStateOf<Int?>(null) }
     val max = now?.maxVolume ?: 0
     val step = max(1, (max / 10.0).roundToInt())
+    val enabled = now != null && max > 0
     fun set(value: Int) {
         haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
         music.setVolume(value.coerceIn(0, max))
     }
-    CwCard(modifier, padding = 14.dp) {
-        Row(Modifier.padding(start = 10.dp, top = 4.dp, end = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    CwCard(Modifier.fillMaxWidth(), padding = 14.dp) {
+        Row(Modifier.padding(start = 10.dp, top = 2.dp, end = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             SectionLabel("Volume", Modifier.weight(1f))
-            if (now != null && max > 0) Text("${(now.volume * 100f / max).roundToInt()}%", fontSize = 14.sp, color = palette.muted)
+            if (enabled) Text("${(now!!.volume * 100f / max).roundToInt()}%", fontSize = 14.sp, color = palette.muted)
         }
-        if (now == null || max <= 0) {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = null, tint = palette.track, modifier = Modifier.size(48.dp))
-            }
-            return@CwCard
+        val volume = now?.volume ?: 0
+        val muted = volume == 0 && beforeMute != null
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            RoundIconButton(Icons.Outlined.Remove, "Quieter", { beforeMute = null; set(volume - step) }, Modifier.weight(1f), size = 64.dp, width = Dp.Unspecified, iconSize = 28.dp, enabled = enabled)
+            RoundIconButton(
+                Icons.AutoMirrored.Outlined.VolumeOff, if (muted) "Unmute" else "Mute",
+                { if (muted) { set(beforeMute!!); beforeMute = null } else { beforeMute = volume; set(0) } },
+                Modifier.weight(1f), size = 64.dp, width = Dp.Unspecified, enabled = enabled,
+                tone = if (muted) Tone.SOLID else Tone.INSET,
+            )
+            RoundIconButton(Icons.Outlined.Add, "Louder", { beforeMute = null; set(volume + step) }, Modifier.weight(1f), size = 64.dp, width = Dp.Unspecified, iconSize = 28.dp, enabled = enabled)
         }
-        VolumeButton("Louder", Icons.Outlined.Add, Modifier.weight(1.3f)) { beforeMute = null; set(now.volume + step) }
-        Spacer(Modifier.height(10.dp))
-        val muted = now.volume == 0 && beforeMute != null
-        VolumeButton(if (muted) "Unmute" else "Mute", Icons.AutoMirrored.Outlined.VolumeOff, Modifier.weight(1f), quiet = true) {
-            if (muted) { set(beforeMute!!); beforeMute = null } else { beforeMute = now.volume; set(0) }
-        }
-        Spacer(Modifier.height(10.dp))
-        VolumeButton("Quieter", Icons.Outlined.Remove, Modifier.weight(1.3f)) { beforeMute = null; set(now.volume - step) }
     }
 }
 
-/** The dark card: where it plays and the other speakers (from the Spotify account), Open Spotify, the Jam. */
+/**
+ * The dark Speakers card: where it plays, folded; a tap opens the speakers (from the Spotify account, those chosen in
+ * Settings), Open Spotify and the Jam.
+ */
 @Composable
 private fun Speakers(
     model: AppModel, now: MusicModel.NowPlaying?, account: SpotifyAccount.State, jamLink: String?,
-    open: (Route) -> Unit, jam: () -> Unit, modifier: Modifier,
+    open: (Route) -> Unit, jam: () -> Unit,
 ) {
-    CwCard(modifier, color = palette.darkCard, padding = 18.dp) {
-        Column(Modifier.padding(start = 4.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Speakers", fontFamily = Outfit, fontSize = 22.sp, color = palette.onDarkCard)
-            Text(
-                if (now != null) "Playing on ${where(now, account)}" else "Spotify isn't playing",
-                fontSize = 15.sp, color = palette.onDarkCardMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    var expanded by remember { mutableStateOf(false) }
+    CwCard(Modifier.fillMaxWidth(), color = palette.darkCard, padding = 14.dp) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable {
+                expanded = !expanded
+                if (expanded) model.spotify.refresh()
+            }.padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Speaker, contentDescription = null, tint = palette.onDarkCardMuted, modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Speakers", fontFamily = Outfit, fontSize = 20.sp, color = palette.onDarkCard)
+                Text(
+                    if (now != null) "Playing on ${where(now, account)}" else "Spotify isn't playing",
+                    fontSize = 14.sp, color = palette.onDarkCardMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = if (expanded) "Fold the speakers" else "Show the speakers", tint = palette.onDarkCard,
             )
         }
-        // The one playing first.
-        val devices = account.shown?.sortedByDescending { it.active }
-        when {
-            !account.signedIn -> {
-                Text("Sign in to Spotify in Settings to see the speakers and move the music.", fontSize = 15.sp, color = palette.onDarkCardMuted)
-                Spacer(Modifier.height(10.dp))
-                PillButton("Settings", { open(Route.Settings) }, tone = Tone.ON_DARK, height = 52.dp)
-            }
-            devices == null -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = palette.action, trackColor = palette.darkChip)
-            devices.isEmpty() -> Text("Spotify sees no speakers right now.", fontSize = 15.sp, color = palette.onDarkCardMuted)
-            else -> Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                devices.forEach { device ->
-                    PillButton(
-                        device.name, onClick = {
-                            if (!device.active) model.spotify.playOn(device) { problem -> problem?.let(model::notify) }
-                        },
-                        modifier = Modifier.fillMaxWidth(), tone = if (device.active) Tone.LIGHT_ON_DARK else Tone.ON_DARK,
-                        icon = Icons.Outlined.Speaker, height = 52.dp, centered = false, bold = device.active,
-                    )
+        AnimatedVisibility(expanded, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val devices = account.shown?.sortedByDescending { it.active }
+                when {
+                    !account.signedIn -> {
+                        Text("Sign in to Spotify in Settings to see the speakers and move the music.", fontSize = 15.sp, color = palette.onDarkCardMuted)
+                        PillButton("Settings", { open(Route.Settings) }, tone = Tone.ON_DARK, height = 52.dp)
+                    }
+                    devices == null -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = palette.action, trackColor = palette.darkChip)
+                    devices.isEmpty() -> Text("Spotify sees no speakers right now.", fontSize = 15.sp, color = palette.onDarkCardMuted)
+                    else -> Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        devices.forEach { device ->
+                            PillButton(
+                                device.name, onClick = {
+                                    if (!device.active) model.spotify.playOn(device) { problem -> problem?.let(model::notify) }
+                                    expanded = false
+                                },
+                                modifier = Modifier.fillMaxWidth(), tone = if (device.active) Tone.LIGHT_ON_DARK else Tone.ON_DARK,
+                                icon = Icons.Outlined.Speaker, height = 52.dp, centered = false, bold = device.active,
+                            )
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (model.music.hasSpotify) PillButton("Open Spotify", model.music::openSpotify, Modifier.weight(1f), tone = Tone.ON_DARK, height = 52.dp)
+                    if (jamLink != null) PillButton("Jam", jam, Modifier.weight(1f), tone = Tone.ON_DARK, icon = Icons.Outlined.QrCode2, height = 52.dp)
                 }
             }
         }
-        account.error?.let { Text(it, fontSize = 14.sp, color = palette.onDarkCardMuted, modifier = Modifier.padding(top = 8.dp)) }
-        Spacer(Modifier.weight(0.001f).heightIn(min = 12.dp))
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (model.music.hasSpotify) PillButton("Open Spotify", model.music::openSpotify, Modifier.weight(1f), tone = Tone.ON_DARK, height = 52.dp)
-            if (jamLink != null) PillButton("Jam", jam, Modifier.weight(1f), tone = Tone.ON_DARK, icon = Icons.Outlined.QrCode2, height = 52.dp)
+    }
+}
+
+/**
+ * The person's playlists, two to a row: a tap plays one on the speaker playing now (or the first one shown); a long
+ * press chooses the speaker.
+ */
+@Composable
+private fun Playlists(model: AppModel, account: SpotifyAccount.State, open: (Route) -> Unit, modifier: Modifier) {
+    LaunchedEffect(account.signedIn) { if (account.signedIn && account.playlists == null) model.spotify.loadPlaylists() }
+    val haptics = LocalHapticFeedback.current
+    CwCard(modifier, padding = 14.dp) {
+        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("Playlists", Modifier.weight(1f))
+            if (account.signedIn) RoundIconButton(Icons.Outlined.Refresh, "Read the playlists again", model.spotify::loadPlaylists, tone = Tone.CLEAR, size = 40.dp, iconSize = 20.dp, iconTint = palette.muted)
+        }
+        val list = account.playlists
+        val problem = account.playlistsProblem
+        when {
+            !account.signedIn -> Column(Modifier.padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Sign in to Spotify in Settings to start your playlists from here.", fontSize = 15.sp, color = palette.muted)
+                PillButton("Settings", { open(Route.Settings) })
+            }
+            list == null && problem != null -> Column(Modifier.padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(problem, fontSize = 15.sp, color = palette.muted)
+                PillButton("Settings", { open(Route.Settings) })
+            }
+            list == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 10.dp), color = palette.action, trackColor = palette.track)
+            list.isEmpty() -> Text("No playlists in your Spotify yet.", fontSize = 15.sp, color = palette.muted, modifier = Modifier.padding(horizontal = 10.dp))
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(list, key = { it.id }) { playlist ->
+                    var choosing by remember { mutableStateOf(false) }
+                    val play: (SpotifyDevice?) -> Unit = { device ->
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        model.spotify.play(playlist, device) { problem -> model.notify(problem ?: "Playing ${playlist.name}") }
+                    }
+                    Box {
+                        Column(
+                            Modifier.clip(RoundedCornerShape(18.dp)).combinedClickableRow(onClick = { play(null) }, onLongClick = {
+                                choosing = true
+                                model.spotify.refresh()
+                            }).padding(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Artwork(playlist.image, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)), playlist.name)
+                            Text(playlist.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+                        }
+                        DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }, containerColor = palette.card, shape = RoundedCornerShape(24.dp)) {
+                            val devices = account.shown.orEmpty()
+                            if (devices.isEmpty()) DropdownMenuItem(text = { Text("No speakers seen") }, onClick = { choosing = false }, enabled = false)
+                            devices.forEach { device ->
+                                DropdownMenuItem(
+                                    text = { Text("Play on ${device.name}") },
+                                    leadingIcon = { Icon(Icons.Outlined.Speaker, contentDescription = null) },
+                                    onClick = { choosing = false; play(device) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
