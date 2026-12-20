@@ -26,6 +26,8 @@ class Settings(private val context: Context) {
         val awakeWhileCharging = booleanPreferencesKey("awakeWhileCharging")
         val dismissed = stringSetPreferencesKey("dismissedPicks")
         val recentSearches = stringPreferencesKey("recentSearches")
+        val houseAddress = stringPreferencesKey("homeAssistantAddress")
+        val houseToken = stringPreferencesKey("homeAssistantToken")
     }
 
     suspend fun tv(): Tv {
@@ -62,6 +64,23 @@ class Settings(private val context: Context) {
     suspend fun tmdbKey(): String? = context.settingsStore.data.first()[Key.tmdbKey]
     suspend fun saveTmdbKey(value: String?) = context.settingsStore.edit {
         if (value.isNullOrBlank()) it.remove(Key.tmdbKey) else it[Key.tmdbKey] = value.trim()
+    }
+
+    /** The person's Home Assistant: its address and their long-lived token, typed by them, kept only here. */
+    suspend fun homeAssistant(): Pair<String, String>? {
+        val prefs = context.settingsStore.data.first()
+        val address = prefs[Key.houseAddress] ?: return null
+        val token = prefs[Key.houseToken] ?: return null
+        return address to token
+    }
+    suspend fun saveHomeAssistant(address: String?, token: String?) = context.settingsStore.edit {
+        if (address.isNullOrBlank() || token.isNullOrBlank()) {
+            it.remove(Key.houseAddress)
+            it.remove(Key.houseToken)
+        } else {
+            it[Key.houseAddress] = address.trim()
+            it[Key.houseToken] = token.trim()
+        }
     }
 
     /** The profiles on the couch now (ids). */

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Cottage
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tv
@@ -56,6 +57,7 @@ private enum class Destination(val label: String, val icon: ImageVector) {
     LIBRARY("Library", Icons.Outlined.BookmarkBorder),
     TV("TV", Icons.Outlined.Tv),
     SEARCH("Search", Icons.Outlined.Search),
+    HOUSE("House", Icons.Outlined.Cottage),
 }
 
 /**
@@ -166,6 +168,7 @@ fun MainScreen(model: AppModel) {
                     Destination.LIBRARY -> LibraryScreen(model, open)
                     Destination.TV -> TvScreen(model, openTitle)
                     Destination.SEARCH -> SearchScreen(model, search, open)
+                    Destination.HOUSE -> HouseScreen(model, open)
                 }
             }
             RatingPromptCard(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())

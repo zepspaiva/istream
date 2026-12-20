@@ -63,6 +63,9 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
                 SectionTitle("Cast pages")
                 TmdbKeyField(model)
 
+                SectionTitle("Home Assistant")
+                HomeAssistantSettings(model)
+
                 SectionTitle("Backup")
                 BackupSection(model, canExport = true)
 
@@ -237,6 +240,60 @@ private fun HomeScreenSettings() {
         }
         Text(
             "Android asks which home app to use; pick Couchwire and Always. To leave, choose the tablet's own launcher here again.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * The person's Home Assistant, for the House tab: its address and a long-lived token, typed here, checked, and kept on
+ * this tablet only. The token is never shown again.
+ */
+@Composable
+private fun HomeAssistantSettings(model: AppModel) {
+    val state by model.house.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var address by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state.configured) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Connected to ${state.address}", modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { model.house.disconnect() }) { Text("Disconnect") }
+            }
+        } else {
+            OutlinedTextField(
+                value = address, onValueChange = { address = it }, singleLine = true,
+                label = { Text("Address") }, placeholder = { Text("http://192.168.1.35:8123") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = token, onValueChange = { token = it }, singleLine = true,
+                label = { Text("Long-lived access token") },
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = {
+                        checking = true
+                        problem = null
+                        scope.launch {
+                            problem = model.house.connect(address, token)
+                            checking = false
+                            if (problem == null) { address = ""; token = "" }
+                        }
+                    },
+                    enabled = !checking && address.isNotBlank() && token.isNotBlank(),
+                ) { Text("Connect") }
+                if (checking) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+            }
+            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
+        Text(
+            "The House tab runs your Alexa routines and shows what's coming up on your Echos, through Home Assistant's Alexa Devices integration. Make a token in Home Assistant under your profile › Security › Long-lived access tokens. It stays on this tablet.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

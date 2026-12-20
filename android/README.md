@@ -32,6 +32,13 @@ Logs: `adb logcat -s Couchwire`. Build errors: copy them from Android Studio's B
 Keep `~/.android/debug.keystore` on the Mac: builds are signed with it, and a build signed with another key can't
 install over the old one (uninstalling deletes the app's data).
 
+## House (experiment, branch `claude/project-thread-9gq2b7`)
+
+The House tab runs Alexa routines and shows the next alarm, timer and reminder on each Echo, through the person's own
+Home Assistant and its Alexa Devices integration (`core/.../house/HomeAssistant.kt`). Settings › Home Assistant takes
+the address (`http://192.168.1.35:8123`) and a long-lived access token (Home Assistant › your profile › Security); both
+stay in the app's private storage and are never in git. The tab reads Home Assistant every 30 seconds while it's open.
+
 ## Checks
 
 - `./gradlew :core:test` runs the add-on engine's tests on any JVM (no device).

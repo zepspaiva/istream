@@ -52,6 +52,7 @@ class AppModel(context: Context) {
     val content = ContentService(store, http)
     val playback = Playback(scope, content, tv)
     val recommendations = Recommendations(scope, content, taste, settings, context.cacheDir)
+    val house = HouseModel(scope, settings, http)
 
     private val _phase = MutableStateFlow(Phase.LOADING)
     val phase: StateFlow<Phase> = _phase.asStateFlow()
@@ -339,6 +340,7 @@ class AppModel(context: Context) {
             _recentSearches.value = emptyList()
             setQuality("auto")
             _tmdbKey.value = null
+            house.forget()
             refreshPhase()
         }
     }
