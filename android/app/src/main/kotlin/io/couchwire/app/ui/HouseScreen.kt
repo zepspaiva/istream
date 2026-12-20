@@ -30,19 +30,12 @@ import io.couchwire.app.model.HouseModel
 @Composable
 fun HouseScreen(model: AppModel, open: (Route) -> Unit) {
     val state by model.house.state.collectAsState()
-    if (!state.configured) {
+    val showMusic = model.music.hasSpotify || state.jamLink != null
+    if (!state.configured && !showMusic) {
         Message("Your house, from Home Assistant", "Run your Alexa routines from here. Add your Home Assistant's address and a token in Settings.", open)
         return
     }
-    val music = state.house?.music
-    // Spotify changes on its own (someone skips a song on their phone): read it again every 10 seconds while open.
-    LaunchedEffect(Unit) {
-        while (true) {
-            model.house.refresh()
-            kotlinx.coroutines.delay(10_000)
-        }
-    }
-    if (state.tiles.isEmpty() && music == null && state.jamLink == null) {
+    if (state.tiles.isEmpty() && !showMusic) {
         Message("No routines here yet", "Choose routines for this page, make your own, and give them labels, groups and sizes, in Settings › Home Assistant.", open)
         return
     }
@@ -72,8 +65,8 @@ fun HouseScreen(model: AppModel, open: (Route) -> Unit) {
                     }
                 }
             }
-            if (music != null || state.jamLink != null) {
-                item(key = "music", span = { GridItemSpan(maxLineSpan) }) { MusicPanel(model.house, music, state.jamLink) }
+            if (showMusic) {
+                item(key = "music", span = { GridItemSpan(maxLineSpan) }) { MusicPanel(model, state.jamLink) }
             }
             groups.forEach { (group, tiles) ->
                 if (group != null) {

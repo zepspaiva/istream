@@ -378,8 +378,7 @@ private fun ChooseRoutines(model: AppModel, state: HouseModel.State) {
 
         Text("Spotify", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
         Text(
-            if (state.house?.music != null) "Spotify is in Home Assistant: the House tab shows what's playing, the speakers and the volume."
-            else "Add Spotify to Home Assistant (Settings › Devices & services › Add integration › Spotify; it needs Spotify Premium) and the House tab shows what's playing, the speakers and the volume.",
+            "The House tab shows what the Spotify app on this tablet plays, wherever it plays, with its controls and volume.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         var jam by remember(state.jamLink) { mutableStateOf(state.jamLink.orEmpty()) }

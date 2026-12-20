@@ -53,6 +53,7 @@ class AppModel(context: Context) {
     val playback = Playback(scope, content, tv)
     val recommendations = Recommendations(scope, content, taste, settings, context.cacheDir)
     val house = HouseModel(scope, settings, http)
+    val music = MusicModel(context)
 
     private val _phase = MutableStateFlow(Phase.LOADING)
     val phase: StateFlow<Phase> = _phase.asStateFlow()

@@ -28,58 +28,42 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
-import io.couchwire.app.model.HouseModel
-import io.couchwire.core.house.Music
+import androidx.compose.foundation.Image
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Tablet
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.couchwire.app.model.AppModel
+import io.couchwire.app.model.MusicModel
+import kotlin.math.roundToInt
 
 /**
- * Spotify at the top of the House tab: what's playing, play/pause, which speaker, how loud; and the Jam's QR code beside
- * it, for guests to scan. Either shows on its own when the other isn't there.
+ * The tablet's Spotify at the top of the House tab: the album art, what's playing, play/pause/skip and the volume,
+ * wherever it plays; buttons into the Spotify app for the speaker and the Jam. A pasted Jam link shows as a QR code
+ * beside it.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MusicPanel(house: HouseModel, music: Music?, jamLink: String?, modifier: Modifier = Modifier) {
+fun MusicPanel(model: AppModel, jamLink: String?, modifier: Modifier = Modifier) {
+    val music = model.music
+    LifecycleResumeEffect(music) {
+        music.start()
+        onPauseOrDispose { music.stop() }
+    }
+    val state by music.state.collectAsState()
+    if (state == MusicModel.State.NoSpotify && jamLink == null) return
     Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (music != null) {
+        if (state != MusicModel.State.NoSpotify) {
             Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f).fillMaxHeight()) {
-                Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Artwork(music.artwork, Modifier.size(180.dp).clip(RoundedCornerShape(12.dp)), music.title.orEmpty())
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            music.title ?: "Nothing playing", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        )
-                        music.artist?.let {
-                            Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IconButton(onClick = { house.media("media_previous_track") }, modifier = Modifier.size(56.dp)) {
-                                Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(36.dp))
-                            }
-                            FilledIconButton(onClick = { house.media("media_play_pause") }, modifier = Modifier.size(64.dp)) {
-                                Icon(
-                                    if (music.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = if (music.isPlaying) "Pause" else "Play", modifier = Modifier.size(36.dp),
-                                )
-                            }
-                            IconButton(onClick = { house.media("media_next_track") }, modifier = Modifier.size(56.dp)) {
-                                Icon(Icons.Filled.SkipNext, contentDescription = "Next", modifier = Modifier.size(36.dp))
-                            }
-                        }
-                        music.volume?.let { saved -> VolumeSlider(saved) { house.volume(it) } }
-                        if (music.sources.isNotEmpty()) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                music.sources.forEach { source ->
-                                    FilterChip(
-                                        selected = source == music.source,
-                                        onClick = { if (source != music.source) house.playOn(source) },
-                                        label = { Text(source, style = MaterialTheme.typography.titleSmall) },
-                                        leadingIcon = { Icon(Icons.Outlined.Speaker, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                        modifier = Modifier.heightIn(min = 44.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                when (val s = state) {
+                    is MusicModel.State.Playing -> PlayingCard(music, s.now)
+                    MusicModel.State.NeedsAccess -> Prompt(
+                        "Show Spotify here",
+                        "Let Couchwire see what the Spotify app plays: turn on Couchwire under Notification access. (If it's greyed out: App info › ⋮ › Allow restricted settings.)",
+                        "Allow", music::openAccessSettings,
+                    )
+                    else -> Prompt("Spotify isn't playing", "Start something in Spotify and it shows here.", "Open Spotify", music::openSpotify)
                 }
             }
         }
@@ -98,16 +82,92 @@ fun MusicPanel(house: HouseModel, music: Music?, jamLink: String?, modifier: Mod
     }
 }
 
-/** The volume, sent when the finger lifts (not on every step of the drag). */
 @Composable
-private fun VolumeSlider(saved: Double, set: (Double) -> Unit) {
+private fun Prompt(title: String, line: String, button: String, action: () -> Unit) {
+    Row(Modifier.padding(24.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = Accent, modifier = Modifier.size(48.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(line, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        FilledTonalButton(onClick = action) { Text(button) }
+    }
+}
+
+@Composable
+private fun PlayingCard(music: MusicModel, now: MusicModel.NowPlaying) {
+    Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        val art = now.art
+        if (art != null) {
+            Image(
+                art.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.size(200.dp).clip(RoundedCornerShape(12.dp)),
+            )
+        } else {
+            Artwork(now.artUri, Modifier.size(200.dp).clip(RoundedCornerShape(12.dp)), now.album.orEmpty())
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                now.title ?: "Spotify", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                listOfNotNull(now.artist, now.album).joinToString(" · "),
+                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onClick = music::previous, modifier = Modifier.size(56.dp)) {
+                    Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(36.dp))
+                }
+                FilledIconButton(onClick = music::playPause, modifier = Modifier.size(64.dp)) {
+                    Icon(
+                        if (now.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (now.playing) "Pause" else "Play", modifier = Modifier.size(36.dp),
+                    )
+                }
+                IconButton(onClick = music::next, modifier = Modifier.size(56.dp)) {
+                    Icon(Icons.Filled.SkipNext, contentDescription = "Next", modifier = Modifier.size(36.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Icon(if (now.remote) Icons.Outlined.Speaker else Icons.Outlined.Tablet, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (now.remote) "On a speaker" else "On this tablet",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (now.maxVolume > 0) VolumeSlider(now.volume, now.maxVolume, music::setVolume)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton(onClick = music::openSpotify) {
+                    Icon(Icons.Outlined.Speaker, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Speakers")
+                }
+                FilledTonalButton(onClick = music::openSpotify) {
+                    Icon(Icons.Outlined.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Start a Jam")
+                }
+            }
+        }
+    }
+}
+
+/** The volume in Spotify's own steps, sent as the finger moves. */
+@Composable
+private fun VolumeSlider(volume: Int, max: Int, set: (Int) -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(Icons.AutoMirrored.Filled.VolumeDown, contentDescription = null)
         Slider(
-            value = dragging ?: saved.toFloat(),
-            onValueChange = { dragging = it },
-            onValueChangeFinished = { dragging?.let { set(it.toDouble()) }; dragging = null },
+            value = dragging ?: volume.toFloat(),
+            valueRange = 0f..max.toFloat(),
+            onValueChange = { value ->
+                val step = value.roundToInt()
+                if (step != dragging?.roundToInt()) set(step)
+                dragging = value
+            },
+            onValueChangeFinished = { dragging = null },
             modifier = Modifier.weight(1f),
         )
         Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null)
