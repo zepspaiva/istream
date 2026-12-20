@@ -64,6 +64,7 @@ fun TitleScreen(model: AppModel, card: Card, open: (Route) -> Unit, onBack: () -
     var attempt by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val profiles by model.taste.profiles.collectAsState()
     val progressVersion by model.store.progressVersion.collectAsState()
 
     LaunchedEffect(card.id, attempt, progressVersion) {
@@ -151,6 +152,9 @@ fun TitleScreen(model: AppModel, card: Card, open: (Route) -> Unit, onBack: () -
                         }
                     }
                     (t?.description ?: card.description)?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                    if (t != null && profiles.isNotEmpty()) {
+                        RatingsFor(model, t.id, t.type.raw, t.name, t.poster)
+                    }
                     if (t != null && t.cast.isNotEmpty()) {
                         // Each actor opens their page (who they are, what else they were in).
                         Text("Cast", style = MaterialTheme.typography.titleMedium)

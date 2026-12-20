@@ -152,22 +152,31 @@ class ContentService(private val store: LocalStore, private val http: OkHttpClie
     suspend fun saveProgress(state: PlayerState) {
         val ref = state.ref ?: return
         val type = ref.type ?: if (state.season != null) "series" else "movie"
-        val existing = store.progressFor(ref.videoId)
-        var record = (existing ?: WatchProgress(videoId = ref.videoId, contentId = ref.contentId, type = type)).copy(
-            position = state.position,
-            duration = state.duration,
-            updatedAt = System.currentTimeMillis(),
-            season = state.season,
-            episode = state.episode,
-            episodeTitle = state.episodeTitle,
-            name = state.name,
-            poster = state.poster ?: existing?.poster,
-            background = state.backdrop ?: existing?.background,
-        )
-        if (record.finished && type == "series" && record.nextVideoId == null) {
-            record = findNext(record)
+        // Each person watching keeps their own place; the next episode is looked up once for all of them.
+        var next: WatchProgress? = null
+        val records = store.who.map { profile ->
+            val existing = store.progressFor(ref.videoId, profile)
+            var record = (existing ?: WatchProgress(videoId = ref.videoId, contentId = ref.contentId, type = type, profileId = profile)).copy(
+                position = state.position,
+                duration = state.duration,
+                updatedAt = System.currentTimeMillis(),
+                season = state.season,
+                episode = state.episode,
+                episodeTitle = state.episodeTitle,
+                name = state.name,
+                poster = state.poster ?: existing?.poster,
+                background = state.backdrop ?: existing?.background,
+            )
+            if (record.finished && type == "series" && record.nextVideoId == null) {
+                val found = next ?: findNext(record).also { next = it }
+                record = record.copy(
+                    nextVideoId = found.nextVideoId, nextSeason = found.nextSeason,
+                    nextEpisode = found.nextEpisode, nextTitle = found.nextTitle,
+                )
+            }
+            record
         }
-        store.saveProgress(record)
+        store.saveProgress(records)
     }
 
     private suspend fun findNext(record: WatchProgress): WatchProgress {

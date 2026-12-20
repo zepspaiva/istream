@@ -88,7 +88,10 @@ fun MainScreen(model: AppModel) {
                     Destination.SEARCH -> SearchScreen(model, search, open)
                 }
             }
-            PlaybackBar(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                RatingPromptCard(model)
+                PlaybackBar(model)
+            }
         }
     }
 

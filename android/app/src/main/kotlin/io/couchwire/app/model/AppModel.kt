@@ -8,6 +8,8 @@ import io.couchwire.app.TvPlaybackService
 import android.util.Log
 import io.couchwire.app.data.CouchwireDatabase
 import io.couchwire.app.data.LocalStore
+import io.couchwire.app.data.Rating
+import io.couchwire.app.data.TasteStore
 import io.couchwire.app.data.Settings
 import io.couchwire.core.addons.AddonEngine
 import io.couchwire.core.addons.AddonUrl
@@ -39,7 +41,9 @@ class AppModel(context: Context) {
     val settings = Settings(context.applicationContext)
     val tv = TvConnection(scope, log = { Log.i(TAG, it) })
     val http = AddonEngine.defaultClient()
-    val store = LocalStore(CouchwireDatabase.open(context))
+    private val database = CouchwireDatabase.open(context)
+    val store = LocalStore(database)
+    val taste = TasteStore(database)
     val content = ContentService(store, http)
     val playback = Playback(scope, content, tv)
 
@@ -67,6 +71,10 @@ class AppModel(context: Context) {
             _tvName.value = saved.name
             _quality.value = settings.quality()
             _tmdbKey.value = settings.tmdbKey()
+            taste.load()
+            val known = taste.profiles.value.map { it.id }.toSet()
+            _watching.value = settings.watching().filter { it in known }.toSet()
+            applyWho()
             content.preferredQuality = _quality.value
             refreshPhase()
             if (inFront) becameActive()
@@ -137,6 +145,77 @@ class AppModel(context: Context) {
         scope.launch { settings.saveQuality(value) }
     }
 
+    // MARK: Profiles and ratings
+
+    private val _watching = MutableStateFlow<Set<String>>(emptySet())
+    /** Who's on the couch: the profiles suggestions and ratings are for. */
+    val watching: StateFlow<Set<String>> = _watching.asStateFlow()
+
+    /** A finished film or show to ask "How was it?" about. */
+    data class RatingPrompt(val contentId: String, val type: String, val name: String, val poster: String?)
+
+    private val _askRating = MutableStateFlow<RatingPrompt?>(null)
+    val askRating: StateFlow<RatingPrompt?> = _askRating.asStateFlow()
+    private val askedAbout = mutableSetOf<String>()
+
+    fun dismissRatingPrompt() {
+        _askRating.value = null
+    }
+
+    fun toggleWatching(id: String) {
+        val next = if (id in _watching.value) _watching.value - id else _watching.value + id
+        _watching.value = next
+        applyWho()
+        scope.launch { settings.saveWatching(next) }
+    }
+
+    /**
+     * Whose library and places show: the people watching; everyone when nobody is picked; "" (what was kept before
+     * profiles) until the first profile.
+     */
+    private fun applyWho() {
+        val all = taste.profiles.value.map { it.id }
+        store.setWho(_watching.value.filter { it in all }.ifEmpty { all })
+    }
+
+    fun addProfile(name: String) {
+        if (name.isBlank()) return
+        scope.launch {
+            val first = taste.profiles.value.isEmpty()
+            val profile = taste.addProfile(name)
+            // The first profile takes the library and places kept so far, and is the one watching.
+            if (first) {
+                store.claimForFirstProfile(profile.id)
+                _watching.value = setOf(profile.id)
+                settings.saveWatching(_watching.value)
+            }
+            applyWho()
+        }
+    }
+
+    fun renameProfile(id: String, name: String) {
+        if (name.isBlank()) return
+        scope.launch { taste.renameProfile(id, name) }
+    }
+
+    fun deleteProfile(id: String) {
+        scope.launch {
+            taste.deleteProfile(id)
+            store.deleteProfileData(id)
+            _watching.value = _watching.value - id
+            settings.saveWatching(_watching.value)
+            applyWho()
+        }
+    }
+
+    /** Stars (1 to 5) from one profile for a movie or a whole series; 0 clears them. */
+    fun rate(profileId: String, contentId: String, type: String, name: String, poster: String?, stars: Int) {
+        scope.launch {
+            if (stars <= 0) taste.clearRating(profileId, contentId)
+            else taste.rate(listOf(Rating(profileId, contentId, type, stars, "stars", name, poster)))
+        }
+    }
+
     private val _tmdbKey = MutableStateFlow<String?>(null)
     /** The person's own TMDB key, for cast pages. */
     val tmdbKey: StateFlow<String?> = _tmdbKey.asStateFlow()
@@ -169,6 +248,9 @@ class AppModel(context: Context) {
             tv.macs = emptyList()
             _tvName.value = null
             store.eraseAll()
+            taste.eraseAll()
+            _watching.value = emptySet()
+            applyWho()
             settings.eraseAll()
             content.forgetAll()
             setQuality("auto")
@@ -234,6 +316,17 @@ class AppModel(context: Context) {
         if (!changed && System.currentTimeMillis() - progressSavedAt <= 30_000) return
         progressSavedAt = System.currentTimeMillis()
         runCatching { content.saveProgress(state) }.onFailure { Log.w(TAG, "progress not saved: ${it.message}") }
+        if (state.position / state.duration > 0.92) askAboutFinished(state)
+    }
+
+    /** Near the end of a film (or an episode: about the show), once: "How was it?" for whoever is watching. */
+    private suspend fun askAboutFinished(state: PlayerState) {
+        val ref = state.ref ?: return
+        if (_watching.value.isEmpty() || !askedAbout.add(ref.contentId)) return
+        val rated = taste.ratingsFor(ref.contentId)
+        if (_watching.value.all { rated[it]?.stars?.let { stars -> stars > 0 } == true }) return
+        val type = ref.type ?: if (state.season != null) "series" else "movie"
+        _askRating.value = RatingPrompt(ref.contentId, type, state.name, state.poster)
     }
 
     /**

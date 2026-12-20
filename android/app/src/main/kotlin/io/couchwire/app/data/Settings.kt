@@ -19,6 +19,7 @@ class Settings(private val context: Context) {
         val tvMacs = stringPreferencesKey("tvMACs")
         val quality = stringPreferencesKey("preferredQuality")
         val tmdbKey = stringPreferencesKey("tmdbKey")
+        val watching = stringPreferencesKey("watching")
     }
 
     suspend fun tv(): Tv {
@@ -56,6 +57,11 @@ class Settings(private val context: Context) {
     suspend fun saveTmdbKey(value: String?) = context.settingsStore.edit {
         if (value.isNullOrBlank()) it.remove(Key.tmdbKey) else it[Key.tmdbKey] = value.trim()
     }
+
+    /** The profiles on the couch now (ids). */
+    suspend fun watching(): Set<String> =
+        context.settingsStore.data.first()[Key.watching]?.split(",")?.filter { it.isNotBlank() }?.toSet().orEmpty()
+    suspend fun saveWatching(ids: Set<String>) = context.settingsStore.edit { it[Key.watching] = ids.joinToString(",") }
 
     suspend fun eraseAll() = context.settingsStore.edit { it.clear() }
 }

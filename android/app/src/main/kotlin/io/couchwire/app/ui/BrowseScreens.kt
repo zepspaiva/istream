@@ -100,6 +100,7 @@ fun HomeScreen(model: AppModel, state: HomeState, open: (Route) -> Unit, resume:
                     verticalArrangement = Arrangement.spacedBy(28.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    item { WhoIsWatching(model) }
                     if (home.continueWatching.isNotEmpty()) {
                         item { ContinueRow(home.continueWatching, resume) { open(Route.Title(it.card)) } }
                     }

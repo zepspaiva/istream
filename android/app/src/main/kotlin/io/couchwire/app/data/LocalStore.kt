@@ -21,6 +21,36 @@ class LocalStore(private val db: CouchwireDatabase) {
     private val _libraryVersion = MutableStateFlow(0)
     val libraryVersion: StateFlow<Int> = _libraryVersion.asStateFlow()
 
+    /**
+     * Whose library and places the app shows and saves: the profiles watching (several at once: their libraries
+     * together, each one's own place saved), or "" before there are profiles. Set by AppModel.
+     */
+    @Volatile var who: List<String> = listOf("")
+        private set
+
+    fun setWho(profiles: List<String>) {
+        val next = profiles.ifEmpty { listOf("") }
+        if (next == who) return
+        who = next
+        _libraryVersion.value++
+        _progressVersion.value++
+    }
+
+    /** The first profile takes what was kept before there were profiles. */
+    suspend fun claimForFirstProfile(profileId: String) {
+        dao.claimLibrary(profileId)
+        dao.claimProgress(profileId)
+        _libraryVersion.value++
+        _progressVersion.value++
+    }
+
+    suspend fun deleteProfileData(profileId: String) {
+        dao.deleteLibraryOf(profileId)
+        dao.deleteProgressOf(profileId)
+        _libraryVersion.value++
+        _progressVersion.value++
+    }
+
     // MARK: Add-ons
 
     suspend fun addonUrls(): List<AddonUrl> = dao.addons().mapNotNull { AddonUrl.parse(it.url) }
@@ -44,29 +74,34 @@ class LocalStore(private val db: CouchwireDatabase) {
 
     // MARK: Library
 
-    suspend fun library(): List<LibraryItem> = dao.library()
-    suspend fun isInLibrary(id: String) = dao.isInLibrary(id)
+    /** The libraries of everyone watching, together: each title once, newest first. */
+    suspend fun library(): List<LibraryItem> = dao.library(who).distinctBy { it.contentId }
+    suspend fun isInLibrary(id: String) = dao.isInLibrary(id, who)
 
+    /** Added for everyone watching; removed for everyone watching. */
     suspend fun addToLibrary(card: Card) {
-        dao.insertLibrary(listOf(LibraryItem.of(card)))
+        dao.insertLibrary(who.map { LibraryItem.of(card, it) })
         _libraryVersion.value++
     }
 
     suspend fun removeFromLibrary(id: String) {
-        dao.deleteLibrary(id)
+        dao.deleteLibrary(id, who)
         _libraryVersion.value++
     }
 
     // MARK: Progress
 
-    suspend fun progress(contentId: String) = dao.progress(contentId)
-    suspend fun progressFor(videoId: String) = dao.progressFor(videoId)
+    /** A title's places for the people watching: the latest per video when several watched it. */
+    suspend fun progress(contentId: String): List<WatchProgress> =
+        dao.progress(contentId, who).sortedByDescending { it.updatedAt }.distinctBy { it.videoId }
+
+    suspend fun progressFor(videoId: String, profileId: String) = dao.progressFor(videoId, profileId)
     private val _progressVersion = MutableStateFlow(0)
     /** Goes up whenever a place is saved: Continue watching and title pages reload. */
     val progressVersion: StateFlow<Int> = _progressVersion.asStateFlow()
 
-    suspend fun saveProgress(record: WatchProgress) {
-        dao.upsertProgress(listOf(record))
+    suspend fun saveProgress(records: List<WatchProgress>) {
+        dao.upsertProgress(records)
         _progressVersion.value++
     }
 
@@ -77,7 +112,7 @@ class LocalStore(private val db: CouchwireDatabase) {
     suspend fun continueWatching(limit: Int = 20): List<Resume> {
         val seen = mutableSetOf<String>()
         val out = mutableListOf<Resume>()
-        for (record in dao.allProgress()) {
+        for (record in dao.progressOf(who)) {
             if (record.duration <= 60 || !seen.add(record.contentId)) continue
             val type = MediaType.of(record.type)
             if (!record.finished) {
@@ -105,10 +140,10 @@ class LocalStore(private val db: CouchwireDatabase) {
     /** Everything kept here, as the backup file the iPhone app also reads. */
     suspend fun makeBackup(): CouchwireBackup = CouchwireBackup(
         addons = addonUrls().map { it.manifest },
-        library = dao.library().map {
+        library = dao.allLibrary().distinctBy { it.contentId }.map {
             LibraryEntry(it.contentId, it.type, it.name, it.poster, it.background, it.year, Instant.ofEpochMilli(it.addedAt))
         },
-        progress = dao.allProgress().map {
+        progress = dao.allProgress().distinctBy { it.videoId }.map {
             ProgressEntry(
                 contentId = it.contentId, type = it.type, videoId = it.videoId, season = it.season, episode = it.episode,
                 position = it.position, duration = it.duration, updatedAt = Instant.ofEpochMilli(it.updatedAt),
@@ -123,20 +158,24 @@ class LocalStore(private val db: CouchwireDatabase) {
         val plan = planRestore(
             backup,
             addonBases = addonUrls().map { it.base },
-            libraryIds = dao.library().map { it.contentId }.toSet(),
-            progressUpdatedAt = dao.allProgress().associate { it.videoId to Instant.ofEpochMilli(it.updatedAt) },
+            libraryIds = library().map { it.contentId }.toSet(),
+            progressUpdatedAt = dao.progressOf(who).associate { it.videoId to Instant.ofEpochMilli(it.updatedAt) },
             parseAddon = { AddonUrl.parse(it)?.base },
         )
         addAddons(plan.newAddons.mapNotNull(AddonUrl::parse))
-        dao.insertLibrary(plan.newLibrary.map {
-            LibraryItem(it.contentId, it.type, it.name, it.poster, it.background, it.year, it.addedAt.toEpochMilli())
+        // Into the libraries and places of whoever is watching.
+        dao.insertLibrary(who.flatMap { profile ->
+            plan.newLibrary.map {
+                LibraryItem(it.contentId, it.type, it.name, it.poster, it.background, it.year, it.addedAt.toEpochMilli(), profile)
+            }
         })
-        dao.upsertProgress(plan.progress.map {
+        dao.upsertProgress(who.flatMap { profile -> plan.progress.map { it to profile } }.map { (it, profile) ->
             WatchProgress(
                 videoId = it.videoId, contentId = it.contentId, type = it.type, season = it.season, episode = it.episode,
                 position = it.position, duration = it.duration, updatedAt = it.updatedAt.toEpochMilli(), name = it.name,
                 poster = it.poster, background = it.background, episodeTitle = it.episodeTitle,
                 nextVideoId = it.nextVideoId, nextSeason = it.nextSeason, nextEpisode = it.nextEpisode, nextTitle = it.nextTitle,
+                profileId = profile,
             )
         })
         _libraryVersion.value++

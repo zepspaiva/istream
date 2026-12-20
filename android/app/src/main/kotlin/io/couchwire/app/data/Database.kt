@@ -25,31 +25,38 @@ data class SavedAddon(
     val addedAt: Long = System.currentTimeMillis(),
 )
 
-@Entity(tableName = "library_item")
+/** A title in one profile's library ("" = from before profiles, until the first profile takes it). */
+@Entity(tableName = "library_item", primaryKeys = ["profileId", "contentId"])
 data class LibraryItem(
-    @PrimaryKey val contentId: String,
+    val contentId: String,
     val type: String,
     val name: String,
     val poster: String? = null,
     val background: String? = null,
     val year: String? = null,
     val addedAt: Long = System.currentTimeMillis(),
+    val profileId: String = "",
 ) {
     val card: Card
         get() = Card(id = contentId, type = MediaType.of(type), name = name, poster = poster, background = background, year = year)
 
     companion object {
-        fun of(card: Card) = LibraryItem(
+        fun of(card: Card, profileId: String) = LibraryItem(
             contentId = card.id, type = card.type.raw, name = card.name, poster = card.poster,
-            background = card.background, year = card.year,
+            background = card.background, year = card.year, profileId = profileId,
         )
     }
 }
 
 /** Where a movie or an episode got to (seconds), with what Continue watching shows about it. */
-@Entity(tableName = "watch_progress", indices = [Index("contentId"), Index("updatedAt")])
+/** One profile's place in one video ("" = from before profiles). */
+@Entity(
+    tableName = "watch_progress",
+    primaryKeys = ["profileId", "videoId"],
+    indices = [Index("contentId"), Index("updatedAt")],
+)
 data class WatchProgress(
-    @PrimaryKey val videoId: String,
+    val videoId: String,
     val contentId: String,
     val type: String,
     val season: Int? = null,
@@ -66,6 +73,7 @@ data class WatchProgress(
     val nextSeason: Int? = null,
     val nextEpisode: Int? = null,
     val nextTitle: String? = null,
+    val profileId: String = "",
 ) {
     val fraction: Double get() = if (duration > 0) minOf(1.0, position / duration) else 0.0
     val finished: Boolean get() = fraction > 0.92
@@ -85,29 +93,48 @@ interface StoreDao {
     @Upsert
     suspend fun upsertAddons(addons: List<SavedAddon>)
 
-    @Query("SELECT * FROM library_item ORDER BY addedAt DESC")
-    suspend fun library(): List<LibraryItem>
+    @Query("SELECT * FROM library_item WHERE profileId IN (:profiles) ORDER BY addedAt DESC")
+    suspend fun library(profiles: List<String>): List<LibraryItem>
 
-    @Query("SELECT EXISTS(SELECT 1 FROM library_item WHERE contentId = :id)")
-    suspend fun isInLibrary(id: String): Boolean
+    @Query("SELECT * FROM library_item")
+    suspend fun allLibrary(): List<LibraryItem>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM library_item WHERE contentId = :id AND profileId IN (:profiles))")
+    suspend fun isInLibrary(id: String, profiles: List<String>): Boolean
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertLibrary(items: List<LibraryItem>)
 
-    @Query("DELETE FROM library_item WHERE contentId = :id")
-    suspend fun deleteLibrary(id: String)
+    @Query("DELETE FROM library_item WHERE contentId = :id AND profileId IN (:profiles)")
+    suspend fun deleteLibrary(id: String, profiles: List<String>)
 
-    @Query("SELECT * FROM watch_progress WHERE contentId = :contentId")
-    suspend fun progress(contentId: String): List<WatchProgress>
+    @Query("SELECT * FROM watch_progress WHERE contentId = :contentId AND profileId IN (:profiles)")
+    suspend fun progress(contentId: String, profiles: List<String>): List<WatchProgress>
 
-    @Query("SELECT * FROM watch_progress WHERE videoId = :videoId")
-    suspend fun progressFor(videoId: String): WatchProgress?
+    @Query("SELECT * FROM watch_progress WHERE videoId = :videoId AND profileId = :profileId")
+    suspend fun progressFor(videoId: String, profileId: String): WatchProgress?
+
+    @Query("SELECT * FROM watch_progress WHERE profileId IN (:profiles) ORDER BY updatedAt DESC")
+    suspend fun progressOf(profiles: List<String>): List<WatchProgress>
 
     @Query("SELECT * FROM watch_progress ORDER BY updatedAt DESC")
     suspend fun allProgress(): List<WatchProgress>
 
     @Upsert
     suspend fun upsertProgress(records: List<WatchProgress>)
+
+    /** The first profile takes what was kept before there were profiles. */
+    @Query("UPDATE OR IGNORE library_item SET profileId = :profileId WHERE profileId = ''")
+    suspend fun claimLibrary(profileId: String)
+
+    @Query("UPDATE OR IGNORE watch_progress SET profileId = :profileId WHERE profileId = ''")
+    suspend fun claimProgress(profileId: String)
+
+    @Query("DELETE FROM library_item WHERE profileId = :profileId")
+    suspend fun deleteLibraryOf(profileId: String)
+
+    @Query("DELETE FROM watch_progress WHERE profileId = :profileId")
+    suspend fun deleteProgressOf(profileId: String)
 
     @Query("DELETE FROM saved_addon")
     suspend fun deleteAllAddons()
@@ -119,12 +146,19 @@ interface StoreDao {
     suspend fun deleteAllProgress()
 }
 
-@Database(entities = [SavedAddon::class, LibraryItem::class, WatchProgress::class], version = 1, exportSchema = false)
+@Database(
+    entities = [SavedAddon::class, LibraryItem::class, WatchProgress::class, Profile::class, Rating::class],
+    version = 2,
+    exportSchema = false,
+)
 abstract class CouchwireDatabase : RoomDatabase() {
     abstract fun store(): StoreDao
+    abstract fun taste(): TasteDao
 
     companion object {
         fun open(context: Context): CouchwireDatabase =
-            Room.databaseBuilder(context.applicationContext, CouchwireDatabase::class.java, "couchwire.db").build()
+            Room.databaseBuilder(context.applicationContext, CouchwireDatabase::class.java, "couchwire.db")
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }

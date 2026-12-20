@@ -57,6 +57,10 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
                 }
                 Footer("Automatic keeps your add-ons' order and skips streams whose sound may not play on the TV.")
 
+                SectionTitle("Profiles")
+                ProfilesSettings(model)
+                Footer("Each person's stars and swipes are their own; the library and Continue watching are shared. Choose who's watching at the top of Home.")
+
                 SectionTitle("Cast pages")
                 TmdbKeyField(model)
 
