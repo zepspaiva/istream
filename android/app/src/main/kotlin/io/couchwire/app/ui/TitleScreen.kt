@@ -319,7 +319,7 @@ fun SourcesSheet(model: AppModel, request: SourcesRequest, onDismiss: () -> Unit
                 loaded != null -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                     items(loaded.streams, key = { it.url }) { stream ->
                         StreamRow(stream, best = stream.url == loaded.best, modifier = Modifier.clickable {
-                            model.playback.play(request.type, request.videoId, request.name, request.subtitle, request.artwork, stream.url)
+                            model.playback.play(request.type, request.videoId, request.name, request.subtitle, request.artwork, stream)
                             onDismiss()
                         })
                         HorizontalDivider()

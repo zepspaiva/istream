@@ -1,6 +1,7 @@
 package io.couchwire.app.model
 
 import io.couchwire.core.model.MediaType
+import io.couchwire.core.model.StreamOption
 import io.couchwire.core.tv.TvConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -46,21 +48,26 @@ class Playback(private val scope: CoroutineScope, private val content: ContentSe
         title: String,
         subtitle: String = "",
         artwork: String? = null,
-        streamUrl: String? = null,
+        stream: StreamOption? = null,
     ) {
         task?.cancel()
         _state.value = State(Phase.SENDING, title, subtitle, "Finding the best stream", artwork)
         task = scope.launch {
             try {
                 // The stream and the TV at the same time: the TV takes a few seconds to wake.
-                val prepared = async { content.playParams(type, videoId, streamUrl) }
+                val prepared = async { content.playParams(type, videoId, stream) }
                 val opened = async { openTv() }
                 val params = prepared.await()
                 if (_state.value.subtitle.isEmpty() && params.label.isNotEmpty()) {
                     _state.update { it.copy(subtitle = params.label) }
                 }
                 opened.await()
-                tv.play(params.params)
+                // Another source for what's on now: carry on from the same place.
+                val now = tv.nowPlaying
+                val sendParams = if (stream != null && now?.ref?.videoId == videoId && now.position > 5) {
+                    JsonObject(params.params + ("start" to JsonPrimitive(now.position)))
+                } else params.params
+                tv.play(sendParams)
                 _state.update { it.copy(phase = Phase.FOLLOWING, step = "Loading the stream") }
                 follow((params.params["url"] as? JsonPrimitive)?.content)
             } catch (e: CancellationException) {

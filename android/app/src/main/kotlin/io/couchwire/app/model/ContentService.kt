@@ -9,6 +9,7 @@ import io.couchwire.core.addons.InstalledAddon
 import io.couchwire.core.model.Card
 import io.couchwire.core.model.Home
 import io.couchwire.core.model.MediaType
+import io.couchwire.core.model.StreamOption
 import io.couchwire.core.model.Row
 import io.couchwire.core.model.SearchResults
 import io.couchwire.core.model.Streams
@@ -103,7 +104,7 @@ class ContentService(private val store: LocalStore, private val http: OkHttpClie
      * else the best), the title's details for its start screen, the subtitles with their addresses, and what the device
      * knows the video as.
      */
-    suspend fun playParams(type: MediaType, videoId: String, streamUrl: String? = null): PlayParams = coroutineScope {
+    suspend fun playParams(type: MediaType, videoId: String, chosen: StreamOption? = null): PlayParams = coroutineScope {
         val addons = addons()
         val parts = videoId.split(":")
         val isEpisode = type == MediaType.SERIES && parts.size >= 3
@@ -113,10 +114,10 @@ class ContentService(private val store: LocalStore, private val http: OkHttpClie
 
         val titleTask = async { engine.title(type, contentId, addons) }
         val subtitlesTask = async { engine.subtitles(type, videoId, addons, forTv = true) }
-        val (streams, best) = engine.streams(type, videoId, addons, preferredQuality)
-        val stream = streamUrl?.let { url -> streams.firstOrNull { it.url == url } } ?: best
-        val url = stream?.url ?: streamUrl
-            ?: throw AddonException("None of your add-ons has a stream the TV can play for this")
+        // A source picked in the list is used as it is: asking the add-ons again can give new addresses (many sign
+        // theirs per request), and then the picked one wouldn't be found and the best one would play instead.
+        val stream = chosen ?: engine.streams(type, videoId, addons, preferredQuality).second
+        val url = stream?.url ?: throw AddonException("None of your add-ons has a stream the TV can play for this")
         val title = titleTask.await()
         val subtitles = subtitlesTask.await()
         val video = title?.videos?.firstOrNull { it.id == videoId }
