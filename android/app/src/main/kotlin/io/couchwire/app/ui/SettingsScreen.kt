@@ -516,6 +516,41 @@ private fun NewCommand(model: AppModel, speakers: List<Speaker>) {
 }
 
 /**
+ * Which of Spotify's speakers the Music tab and Home's speaker list offer: a switch each. Spotify lists a speaker
+ * only while it's reachable, so one that's off now shows here only once it's been chosen.
+ */
+@Composable
+private fun ChooseSpeakers(model: AppModel, account: io.couchwire.app.model.SpotifyAccount.State) {
+    LaunchedEffect(Unit) { model.spotify.refresh() }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 8.dp)) {
+        Text("Speakers in the app", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Choose the speakers to show on Music and Home. Spotify only lists speakers that are on now: if one is missing, turn it on or play something on it, then come back.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val choices = account.choices
+        when {
+            account.devices == null && choices.isEmpty() -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            choices.isEmpty() -> Text("Spotify sees no speakers right now.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        choices.forEach { speaker ->
+            key(speaker.id) {
+                val on = account.chosen?.any { it.id == speaker.id || it.name == speaker.name } ?: true
+                val seen = account.devices?.any { speaker.matches(it) } == true
+                ListItem(
+                    headlineContent = { Text(speaker.name) },
+                    supportingContent = if (seen) null else ({ Text("Not on now") }),
+                    trailingContent = { Switch(checked = on, onCheckedChange = null) },
+                    colors = ListItemDefaults.colors(containerColor = palette.ground),
+                    modifier = Modifier.selectable(on, role = Role.Switch) { model.spotify.setChosen(speaker, !on) },
+                )
+            }
+        }
+        TextButton(onClick = model.spotify::refresh) { Text("Look again") }
+    }
+}
+
+/**
  * Spotify: sign in with the person's own developer app (to see and pick its speakers in Home's Scenes), and a Jam link
  * to show as a QR code.
  */
@@ -526,7 +561,7 @@ private fun SpotifySettings(model: AppModel) {
     val context = LocalContext.current
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "Home's Scenes shows what the Spotify app on this tablet plays, with its controls and volume. To see which speaker it plays on and move it to another, sign in here with your Spotify developer app.",
+            "Music and Home show what the Spotify app on this tablet plays, with its controls and volume. To see which speaker it plays on and move it to another, sign in here with your Spotify developer app.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         var clientId by remember(account.clientId) { mutableStateOf(account.clientId.orEmpty()) }
@@ -545,6 +580,7 @@ private fun SpotifySettings(model: AppModel) {
             }
         }
         account.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (account.signedIn) ChooseSpeakers(model, account)
         Text(
             "In your app at developer.spotify.com, add this Redirect URI exactly: ${io.couchwire.core.spotify.Spotify.REDIRECT_URI}. The Client ID isn't secret; nothing else is needed. The sign-in stays on this tablet.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

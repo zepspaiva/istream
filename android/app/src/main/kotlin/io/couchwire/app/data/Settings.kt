@@ -36,10 +36,17 @@ class Settings(private val context: Context) {
         val spotifyExpiresAt = stringPreferencesKey("spotifyExpiresAt")
         val spotifyPending = stringPreferencesKey("spotifyPendingSignIn")
         val wall = stringPreferencesKey("wall")
+        val spotifySpeakers = stringPreferencesKey("spotifySpeakers")
         val calendars = stringPreferencesKey("calendars")
     }
 
     /** The wall tablet's settings (appearance, resting screen, weather place, second clock), as JSON. */
+    /** The Spotify speakers the app shows, as JSON ([{"id","name"}]); null: all of them. */
+    suspend fun spotifySpeakers(): String? = context.settingsStore.data.first()[Key.spotifySpeakers]
+    suspend fun saveSpotifySpeakers(json: String?) = context.settingsStore.edit {
+        if (json == null) it.remove(Key.spotifySpeakers) else it[Key.spotifySpeakers] = json
+    }
+
     suspend fun wall(): String? = context.settingsStore.data.first()[Key.wall]
     suspend fun saveWall(json: String) = context.settingsStore.edit { it[Key.wall] = json }
 

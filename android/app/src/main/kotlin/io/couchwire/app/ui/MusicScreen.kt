@@ -206,7 +206,7 @@ private fun Speakers(
                 fontSize = 15.sp, color = palette.onDarkCardMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        val devices = account.devices
+        val devices = account.shown
         when {
             !account.signedIn -> {
                 Text("Sign in to Spotify in Settings to see the speakers and move the music.", fontSize = 15.sp, color = palette.onDarkCardMuted)

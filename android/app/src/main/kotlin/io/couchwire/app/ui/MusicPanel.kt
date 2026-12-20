@@ -214,7 +214,7 @@ private fun SpeakerPicker(model: AppModel, account: SpotifyAccount.State, open: 
         title = { Text("Play on", fontFamily = Outfit) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val devices = account.devices
+                val devices = account.shown
                 when {
                     !account.signedIn -> Text("To see and pick Spotify's speakers here, sign in to Spotify in Settings › Spotify.")
                     devices == null -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = palette.action, trackColor = palette.track)

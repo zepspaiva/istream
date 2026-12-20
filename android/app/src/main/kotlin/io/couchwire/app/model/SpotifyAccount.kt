@@ -31,8 +31,31 @@ class SpotifyAccount(private val scope: CoroutineScope, private val settings: Se
         /** The speakers Spotify can play on now; null until read. */
         val devices: List<SpotifyDevice>? = null,
         val error: String? = null,
+        /** The speakers chosen in Settings to show in the app; null: all of them. */
+        val chosen: List<Speaker>? = null,
     ) {
         val playingOn get() = devices?.firstOrNull { it.active }
+
+        /** The speakers to offer: the chosen ones Spotify sees now, and the one playing whatever it is. */
+        val shown: List<SpotifyDevice>?
+            get() {
+                val list = chosen ?: return devices
+                return devices?.filter { d -> d.active || list.any { it.matches(d) } }
+            }
+
+        fun isChosen(device: SpotifyDevice) = chosen?.any { it.matches(device) } ?: true
+
+        /** Every speaker to choose from in Settings: Spotify's now, and the chosen ones it doesn't see now. */
+        val choices: List<Speaker>
+            get() {
+                val now = devices.orEmpty().map { Speaker(it.id, it.name) }
+                return now + chosen.orEmpty().filter { c -> now.none { it.id == c.id || it.name == c.name } }
+            }
+    }
+
+    /** A speaker as remembered: Spotify's id, and its name (some speakers get a new id now and then). */
+    data class Speaker(val id: String, val name: String) {
+        fun matches(device: SpotifyDevice) = device.id == id || device.name == name
     }
 
     private val _state = MutableStateFlow(State())
@@ -43,7 +66,7 @@ class SpotifyAccount(private val scope: CoroutineScope, private val settings: Se
     init {
         scope.launch {
             tokens = settings.spotifyTokens()
-            _state.value = State(clientId = settings.spotifyClientId(), signedIn = tokens != null)
+            _state.value = State(clientId = settings.spotifyClientId(), signedIn = tokens != null, chosen = readSpeakers(settings.spotifySpeakers()))
         }
     }
 
@@ -54,7 +77,7 @@ class SpotifyAccount(private val scope: CoroutineScope, private val settings: Se
             settings.saveSpotifyClientId(value)
             settings.saveSpotifyTokens(null)
             tokens = null
-            _state.value = State(clientId = value.trim().ifEmpty { null })
+            _state.update { State(clientId = value.trim().ifEmpty { null }, chosen = it.chosen) }
         }
     }
 
@@ -99,7 +122,40 @@ class SpotifyAccount(private val scope: CoroutineScope, private val settings: Se
         scope.launch {
             tokens = null
             settings.saveSpotifyTokens(null)
-            _state.update { State(clientId = it.clientId) }
+            _state.update { State(clientId = it.clientId, chosen = it.chosen) }
+        }
+    }
+
+    /**
+     * Shows or hides [speaker] in the app. The first change starts from all of them shown; showing every one again
+     * goes back to "all", so new speakers show too.
+     */
+    fun setChosen(speaker: Speaker, shown: Boolean) {
+        val s = _state.value
+        val current = s.chosen ?: s.choices
+        val next = if (shown) current.filterNot { it.id == speaker.id } + speaker else current.filterNot { it.id == speaker.id || it.name == speaker.name }
+        val all = s.choices.all { c -> next.any { it.id == c.id || it.name == c.name } }
+        val saved = if (all) null else next
+        _state.update { it.copy(chosen = saved) }
+        scope.launch { settings.saveSpotifySpeakers(saved?.let(::writeSpeakers)) }
+    }
+
+    private fun writeSpeakers(list: List<Speaker>): String = kotlinx.serialization.json.buildJsonArray {
+        list.forEach { s ->
+            add(kotlinx.serialization.json.buildJsonObject {
+                put("id", kotlinx.serialization.json.JsonPrimitive(s.id))
+                put("name", kotlinx.serialization.json.JsonPrimitive(s.name))
+            })
+        }
+    }.toString()
+
+    private fun readSpeakers(json: String?): List<Speaker>? {
+        json ?: return null
+        val array = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(json) as? kotlinx.serialization.json.JsonArray }.getOrNull() ?: return null
+        return array.mapNotNull { item ->
+            val o = item as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+            fun str(key: String) = (o[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+            Speaker(str("id") ?: return@mapNotNull null, str("name") ?: return@mapNotNull null)
         }
     }
 
