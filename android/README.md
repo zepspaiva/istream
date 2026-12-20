@@ -34,10 +34,11 @@ install over the old one (uninstalling deletes the app's data).
 
 ## House (experiment, branch `claude/project-thread-9gq2b7`)
 
-The House tab runs Alexa routines and shows the next alarm, timer and reminder on each Echo, through the person's own
-Home Assistant and its Alexa Devices integration (`core/.../house/HomeAssistant.kt`). Settings › Home Assistant takes
+The House tab shows the cards set up in Settings › Home Assistant: Alexa routines from the person's own Home Assistant
+(its Alexa Devices integration, `core/.../house/HomeAssistant.kt`) and their own routines that send an Echo a text
+command, each with a label, a group and a size (full width or a third). One tap runs one. Settings › Home Assistant takes
 the address (`http://192.168.1.35:8123`) and a long-lived access token (Home Assistant › your profile › Security); both
-stay in the app's private storage and are never in git. The tab reads Home Assistant every 30 seconds while it's open.
+stay in the app's private storage and are never in git.
 
 ## Checks
 

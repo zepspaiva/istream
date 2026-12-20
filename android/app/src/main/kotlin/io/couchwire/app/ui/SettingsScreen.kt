@@ -7,6 +7,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -20,6 +24,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.couchwire.app.BuildConfig
 import io.couchwire.app.model.AppModel
+import io.couchwire.app.model.HouseModel
+import io.couchwire.core.house.Speaker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -317,9 +323,176 @@ private fun HomeAssistantSettings(model: AppModel) {
             }
             problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
+        if (state.configured && !editing) ChooseRoutines(model, state)
         Text(
-            "The House tab runs your Alexa routines and shows what's coming up on your Echos, through Home Assistant's Alexa Devices integration. Make a token in Home Assistant under your profile › Security › Long-lived access tokens. It stays on this tablet; Edit shows it again (Settings needs the PIN when the tablet is locked).",
+            "The House tab runs the Alexa routines you add here and your own Alexa commands, through Home Assistant's Alexa Devices integration. Make a token in Home Assistant under your profile › Security › Long-lived access tokens. It stays on this tablet; Edit shows it again (Settings needs the PIN when the tablet is locked).",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/**
+ * The House tab's cards: each with a label, a group, a size and its place; Home Assistant's routines to add; and the
+ * person's own routines, which tell an Echo something in words.
+ */
+@Composable
+private fun ChooseRoutines(model: AppModel, state: HouseModel.State) {
+    LaunchedEffect(Unit) { model.house.refresh() }
+    val all = state.house?.routines
+    val tiles = state.tiles
+    val known = all.orEmpty().map { it.entityId }.toSet()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
+        Text("On the House tab", style = MaterialTheme.typography.titleMedium)
+        if (tiles.isEmpty()) Text("Nothing yet: add routines below.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val groups = tiles.mapNotNull { it.group?.trim()?.ifEmpty { null } }.distinct()
+        tiles.forEachIndexed { index, tile ->
+            key(tile.id) {
+                TileEditor(
+                    model, tile, groups,
+                    missing = all != null && tile.entityId != null && tile.entityId !in known,
+                    canUp = index > 0, canDown = index < tiles.size - 1,
+                )
+            }
+        }
+
+        Text("Alexa routines", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+        val added = tiles.mapNotNull { it.entityId }.toSet()
+        val rest = all.orEmpty().filter { it.entityId !in added }
+        when {
+            all == null && state.error != null -> Text(state.error, color = MaterialTheme.colorScheme.error)
+            all == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            all.isEmpty() -> Text("Home Assistant has no Alexa routines.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            rest.isEmpty() -> Text("All of them are on the House tab.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        rest.forEach { routine ->
+            key(routine.entityId) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(routine.name, modifier = Modifier.weight(1f))
+                    FilledTonalButton(onClick = { model.house.toggle(routine) }) { Text("Add") }
+                }
+            }
+        }
+
+        Text("Your own routines", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+        NewCommand(model, state.house?.speakers.orEmpty())
+    }
+}
+
+/** One card on the House tab, in Settings: label, group, size, and for a command of the person's own, the words. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TileEditor(model: AppModel, tile: HouseModel.Tile, groups: List<String>, missing: Boolean, canUp: Boolean, canDown: Boolean) {
+    var label by remember { mutableStateOf(tile.label.orEmpty()) }
+    var group by remember { mutableStateOf(tile.group.orEmpty()) }
+    var command by remember { mutableStateOf(tile.command.orEmpty()) }
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(tile.title, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        when {
+                            missing -> "No longer in Home Assistant"
+                            tile.isCommand -> "Tells ${tile.deviceName ?: "an Echo"} in words"
+                            else -> "Alexa routine: ${tile.name}"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (missing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { model.house.move(tile.id, -1) }, enabled = canUp) {
+                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move up")
+                }
+                IconButton(onClick = { model.house.move(tile.id, 1) }, enabled = canDown) {
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move down")
+                }
+                IconButton(onClick = { model.house.remove(tile.id) }) {
+                    Icon(Icons.Filled.Close, contentDescription = "Take off the House tab")
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = label, singleLine = true, label = { Text("Label") }, placeholder = { Text(tile.name) },
+                    onValueChange = { label = it; model.house.update(tile.id) { t -> t.copy(label = it.ifBlank { null }) } },
+                    modifier = Modifier.weight(1f),
+                )
+                var picking by remember { mutableStateOf(false) }
+                ExposedDropdownMenuBox(expanded = picking && groups.isNotEmpty(), onExpandedChange = { picking = it }, modifier = Modifier.weight(1f)) {
+                    OutlinedTextField(
+                        value = group, singleLine = true, label = { Text("Group") }, placeholder = { Text("None") },
+                        onValueChange = { group = it; model.house.update(tile.id) { t -> t.copy(group = it.ifBlank { null }) } },
+                        trailingIcon = { if (groups.isNotEmpty()) ExposedDropdownMenuDefaults.TrailingIcon(picking) },
+                        modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                    )
+                    ExposedDropdownMenu(expanded = picking && groups.isNotEmpty(), onDismissRequest = { picking = false }) {
+                        (listOf("") + groups).forEach { name ->
+                            DropdownMenuItem(text = { Text(name.ifEmpty { "None" }) }, onClick = {
+                                group = name
+                                picking = false
+                                model.house.update(tile.id) { t -> t.copy(group = name.ifBlank { null }) }
+                            })
+                        }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Card", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SingleChoiceSegmentedButtonRow {
+                    listOf(true to "Full width", false to "1/3").forEachIndexed { index, (wide, text) ->
+                        SegmentedButton(
+                            selected = tile.wide == wide,
+                            onClick = { model.house.update(tile.id) { t -> t.copy(wide = wide) } },
+                            shape = SegmentedButtonDefaults.itemShape(index, 2),
+                        ) { Text(text) }
+                    }
+                }
+            }
+            if (tile.isCommand) {
+                OutlinedTextField(
+                    value = command, singleLine = true, label = { Text("Tell Alexa") },
+                    onValueChange = { command = it; if (it.isNotBlank()) model.house.update(tile.id) { t -> t.copy(command = it.trim(), name = it.trim()) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+/** A routine of the person's own: a label, which Echo, and what to tell it ("Play jazz on Spotify in the living room"). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NewCommand(model: AppModel, speakers: List<Speaker>) {
+    if (speakers.isEmpty()) {
+        Text("Your own routines tell an Echo something in words; none of your Echos showed up in Home Assistant yet.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    var label by remember { mutableStateOf("") }
+    var command by remember { mutableStateOf("") }
+    var speaker by remember(speakers) { mutableStateOf(speakers.first()) }
+    var picking by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(value = label, onValueChange = { label = it }, singleLine = true, label = { Text("Label") },
+                placeholder = { Text("Christmas music") }, modifier = Modifier.weight(1f))
+            ExposedDropdownMenuBox(expanded = picking, onExpandedChange = { picking = it }, modifier = Modifier.weight(1f)) {
+                OutlinedTextField(
+                    value = speaker.name, onValueChange = {}, readOnly = true, singleLine = true, label = { Text("Echo") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(picking) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                )
+                ExposedDropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                    speakers.forEach { s -> DropdownMenuItem(text = { Text(s.name) }, onClick = { speaker = s; picking = false }) }
+                }
+            }
+        }
+        OutlinedTextField(
+            value = command, onValueChange = { command = it }, singleLine = true, label = { Text("Tell Alexa") },
+            placeholder = { Text("Play jingle bell rock in the living room on Spotify") }, modifier = Modifier.fillMaxWidth(),
+        )
+        Button(
+            onClick = { model.house.addCommand(label, speaker, command); label = ""; command = "" },
+            enabled = command.isNotBlank(),
+        ) { Text("Add to the House tab") }
     }
 }

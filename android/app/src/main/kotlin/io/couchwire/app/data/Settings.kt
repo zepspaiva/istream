@@ -28,6 +28,7 @@ class Settings(private val context: Context) {
         val recentSearches = stringPreferencesKey("recentSearches")
         val houseAddress = stringPreferencesKey("homeAssistantAddress")
         val houseToken = stringPreferencesKey("homeAssistantToken")
+        val houseRoutines = stringPreferencesKey("houseRoutines")
     }
 
     suspend fun tv(): Tv {
@@ -82,6 +83,10 @@ class Settings(private val context: Context) {
             it[Key.houseToken] = token.trim()
         }
     }
+
+    /** The routines on the House tab, in order, as JSON ([HouseModel.Chosen]). */
+    suspend fun houseRoutines(): String? = context.settingsStore.data.first()[Key.houseRoutines]
+    suspend fun saveHouseRoutines(json: String) = context.settingsStore.edit { it[Key.houseRoutines] = json }
 
     /** The profiles on the couch now (ids). */
     suspend fun watching(): Set<String> =
