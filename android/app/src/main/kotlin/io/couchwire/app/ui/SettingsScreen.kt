@@ -7,6 +7,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
@@ -247,7 +249,7 @@ private fun HomeScreenSettings() {
 
 /**
  * The person's Home Assistant, for the House tab: its address and a long-lived token, typed here, checked, and kept on
- * this tablet only. The token is never shown again.
+ * this tablet only. Edit shows them again, the token hidden until the eye is tapped.
  */
 @Composable
 private fun HomeAssistantSettings(model: AppModel) {
@@ -257,10 +259,20 @@ private fun HomeAssistantSettings(model: AppModel) {
     var token by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf(false) }
+    var showToken by remember { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state.configured) {
+        if (state.configured && !editing) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Connected to ${state.address}", modifier = Modifier.weight(1f))
+                FilledTonalButton(onClick = {
+                    scope.launch {
+                        model.house.saved()?.let { (a, t) -> address = a; token = t }
+                        showToken = false
+                        problem = null
+                        editing = true
+                    }
+                }) { Text("Edit") }
                 OutlinedButton(onClick = { model.house.disconnect() }) { Text("Disconnect") }
             }
         } else {
@@ -272,7 +284,17 @@ private fun HomeAssistantSettings(model: AppModel) {
             OutlinedTextField(
                 value = token, onValueChange = { token = it }, singleLine = true,
                 label = { Text("Long-lived access token") },
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                visualTransformation = if (showToken) androidx.compose.ui.text.input.VisualTransformation.None
+                    else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showToken = !showToken }) {
+                        Icon(
+                            if (showToken) Icons.Outlined.VisibilityOff
+                            else Icons.Outlined.Visibility,
+                            contentDescription = if (showToken) "Hide token" else "Show token",
+                        )
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -283,17 +305,20 @@ private fun HomeAssistantSettings(model: AppModel) {
                         scope.launch {
                             problem = model.house.connect(address, token)
                             checking = false
-                            if (problem == null) { address = ""; token = "" }
+                            if (problem == null) { address = ""; token = ""; editing = false; showToken = false }
                         }
                     },
                     enabled = !checking && address.isNotBlank() && token.isNotBlank(),
-                ) { Text("Connect") }
+                ) { Text(if (editing) "Save" else "Connect") }
+                if (editing) {
+                    TextButton(onClick = { editing = false; address = ""; token = ""; problem = null; showToken = false }) { Text("Cancel") }
+                }
                 if (checking) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
             }
             problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
         Text(
-            "The House tab runs your Alexa routines and shows what's coming up on your Echos, through Home Assistant's Alexa Devices integration. Make a token in Home Assistant under your profile › Security › Long-lived access tokens. It stays on this tablet.",
+            "The House tab runs your Alexa routines and shows what's coming up on your Echos, through Home Assistant's Alexa Devices integration. Make a token in Home Assistant under your profile › Security › Long-lived access tokens. It stays on this tablet; Edit shows it again (Settings needs the PIN when the tablet is locked).",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

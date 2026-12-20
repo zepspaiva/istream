@@ -65,6 +65,9 @@ class HouseModel(private val scope: CoroutineScope, private val settings: Settin
         return null
     }
 
+    /** The saved address and token, to edit them in Settings. */
+    suspend fun saved(): Pair<String, String>? = settings.homeAssistant()
+
     fun disconnect() {
         scope.launch {
             settings.saveHomeAssistant(null, null)
