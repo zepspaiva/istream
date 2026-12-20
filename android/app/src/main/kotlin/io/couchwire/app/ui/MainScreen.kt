@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.SettingsRemote
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.outlined.Tune
@@ -69,11 +70,12 @@ private enum class Destination(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Outlined.Home),
     WATCH("Watch", Icons.Outlined.SmartDisplay),
     REMOTE("Remote", Icons.Outlined.SettingsRemote),
+    MUSIC("Music", Icons.Outlined.MusicNote),
 }
 
 /**
- * Three destinations (Home, Watch, Remote), each with its own stack of pages, and the rail on the left (logo, the
- * three, Back on a page, Settings); the popup while something is being sent to the TV.
+ * Four destinations (Home, Watch, Remote, Music), each with its own stack of pages, and the rail on the left (logo,
+ * the four, Back on a page, Settings); the popup while something is being sent to the TV.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -167,26 +169,38 @@ fun MainScreen(model: AppModel) {
     val player by model.tv.state.collectAsState()
     val tvStatus by model.tv.status.collectAsState()
     val playing = tvStatus == TvConnection.Status.CONNECTED && player?.isActive == true
+    val music by model.music.state.collectAsState()
+    val musicPlaying = (music as? io.couchwire.app.model.MusicModel.State.Playing)?.now?.playing == true
+    val playingAnything by model.playingAnything.collectAsState()
 
     // The resting screen: after the set minutes without a touch, never while typing, on Settings or add-ons (where
-    // the setup happens), or while something is being sent to the TV.
+    // the setup happens), while something is being sent to the TV, or (when that's on) while the TV or Spotify plays.
     val wall by model.wall.state.collectAsState()
     var lastTouch by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
-    var resting by remember { mutableStateOf(false) }
+    val resting by model.resting.collectAsState()
     val typing = WindowInsets.isImeVisible
     val setup = top == Route.Settings || top == Route.Addons
-    LaunchedEffect(wall.restMinutes, lastTouch, typing, setup, popup, resting) {
-        if (resting || wall.restMinutes <= 0 || typing || setup || popup) return@LaunchedEffect
+    val stayAwake = playingAnything && wall.awakeWhilePlaying
+    LaunchedEffect(wall.restMinutes, lastTouch, typing, setup, popup, resting, stayAwake) {
+        if (resting || wall.restMinutes <= 0 || typing || setup || popup || stayAwake) return@LaunchedEffect
         val wait = wall.restMinutes * 60_000L - (SystemClock.uptimeMillis() - lastTouch)
         if (wait > 0) delay(wait)
-        resting = true
+        model.resting.value = true
     }
     val wake: () -> Unit = {
-        resting = false
+        model.resting.value = false
         lastTouch = SystemClock.uptimeMillis()
         // Back to Home, at its top.
         current = Destination.HOME
         stacks.getValue(Destination.HOME).clear()
+    }
+    // Something started playing while the tablet rested or its screen was off: Home.
+    val homeAsked by model.showHome.collectAsState()
+    LaunchedEffect(homeAsked) {
+        if (homeAsked) {
+            wake()
+            model.showHome.value = false
+        }
     }
     BackHandler(enabled = resting, onBack = wake)
     // In the evening the resting screen turns the brightness down; waking gives the tablet's own back.
@@ -214,9 +228,12 @@ fun MainScreen(model: AppModel) {
             }
         },
     ) {
-        Row(Modifier.fillMaxSize().padding(EdgeRoom), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Rail(current, select, back = if (stack.isEmpty()) null else back, settings = { open(Route.Settings) }, playing = playing)
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+        // No margin at the bottom for the pages that scroll (Watch, a title's page…): their lists run to the screen's
+        // edge and keep their own room under the last row. Home and Remote, which don't scroll, keep the margin.
+        val scrolls = top != null || current == Destination.WATCH
+        Row(Modifier.fillMaxSize().padding(start = EdgeRoom, top = EdgeRoom, end = EdgeRoom), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Rail(current, select, back = if (stack.isEmpty()) null else back, settings = { open(Route.Settings) }, playing = playing, musicPlaying = musicPlaying, modifier = Modifier.padding(bottom = EdgeRoom))
+            Box(Modifier.weight(1f).fillMaxHeight().padding(bottom = if (scrolls) 0.dp else EdgeRoom)) {
                 when (val route = top) {
                     is Route.Title -> key(route) { TitleScreen(model, route.card, open, back) }
                     is Route.Catalog -> key(route) { CatalogScreen(model, route.row, open, back) }
@@ -224,9 +241,10 @@ fun MainScreen(model: AppModel) {
                     Route.Addons -> AddonsScreen(model, back)
                     Route.Settings -> SettingsScreen(model, open, back)
                     null -> when (current) {
-                        Destination.HOME -> HomeScreen(model, open, ::resume, goToWatch = { select(Destination.WATCH) })
+                        Destination.HOME -> HomeScreen(model, open, ::resume, goToWatch = { select(Destination.WATCH) }, goToRemote = goToTv)
                         Destination.WATCH -> WatchScreen(model, watch, open, ::resume)
                         Destination.REMOTE -> RemoteScreen(model, openTitle, open, ::resume)
+                        Destination.MUSIC -> MusicScreen(model, open)
                     }
                 }
                 RatingPromptCard(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
@@ -316,14 +334,14 @@ private fun SendingPopup(state: Playback.State, tvName: String?, tuck: () -> Uni
 }
 
 /**
- * The rail: the logo, Home, Watch and Remote (the open one filled walnut; a terracotta dot on Remote while the TV
- * plays), Back on a page opened from one, and Settings at the bottom.
+ * The rail: the logo, Home, Watch, Remote and Music (the open one filled walnut; a terracotta dot on Remote while the
+ * TV plays, on Music while Spotify does), Back on a page opened from one, and Settings at the bottom.
  */
 @Composable
-private fun Rail(current: Destination, select: (Destination) -> Unit, back: (() -> Unit)?, settings: () -> Unit, playing: Boolean) {
+private fun Rail(current: Destination, select: (Destination) -> Unit, back: (() -> Unit)?, settings: () -> Unit, playing: Boolean, musicPlaying: Boolean, modifier: Modifier = Modifier) {
     val p = palette
     Column(
-        Modifier.width(76.dp).fillMaxHeight().clip(RoundedCornerShape(38.dp)).background(p.card).padding(vertical = 14.dp),
+        modifier.width(76.dp).fillMaxHeight().clip(RoundedCornerShape(38.dp)).background(p.card).padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -341,7 +359,7 @@ private fun Rail(current: Destination, select: (Destination) -> Unit, back: (() 
                     tone = if (on) Tone.SOLID else Tone.CLEAR,
                     modifier = Modifier.semantics { selected = on; role = Role.Tab },
                 )
-                if (destination == Destination.REMOTE && playing) {
+                if ((destination == Destination.REMOTE && playing) || (destination == Destination.MUSIC && musicPlaying)) {
                     Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(12.dp).clip(CircleShape).background(p.card).padding(2.dp).clip(CircleShape).background(p.action))
                 }
             }

@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The Spotify app on this tablet, for Home's Scenes: what it plays (with the album art), play/pause/skip and the volume,
+ * The Spotify app on this tablet, for Home's Music card and the Music tab: what it plays (with the album art), play/pause/skip and the volume,
  * through Android's media sessions. Wherever Spotify plays (the tablet or a Spotify Connect speaker), its session is
  * here. Needs Notification access for Couchwire, given once in Android's settings.
  */
@@ -40,7 +40,19 @@ class MusicModel(context: Context) {
         val maxVolume: Int,
         /** On a Spotify Connect speaker (true) or the tablet itself. */
         val remote: Boolean,
-    )
+        /** The song's length in ms (0: unknown), and where it was at [positionAt] (SystemClock.elapsedRealtime). */
+        val duration: Long = 0,
+        val position: Long = 0,
+        val positionAt: Long = 0,
+        val speed: Float = 1f,
+    ) {
+        /** Where the song is now, in ms. */
+        fun positionNow(): Long {
+            if (!playing || positionAt == 0L) return position
+            val moved = ((android.os.SystemClock.elapsedRealtime() - positionAt) * speed).toLong()
+            return (position + moved).let { if (duration > 0) it.coerceAtMost(duration) else it }
+        }
+    }
 
     sealed interface State {
         /** Spotify isn't installed on this tablet. */
@@ -74,7 +86,10 @@ class MusicModel(context: Context) {
 
     private fun hasAccess() = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
 
-    /** Starts following Spotify (while Home shows); call again after the person comes back from settings. */
+    /**
+     * Starts following Spotify, for good: the Music tab, Home's card, the resting screen and waking the screen when
+     * music starts all read it. Call again after the person comes back from settings.
+     */
     fun start() {
         when {
             !hasSpotify -> { _state.value = State.NoSpotify; return }
@@ -125,6 +140,10 @@ class MusicModel(context: Context) {
                 volume = info?.currentVolume ?: 0,
                 maxVolume = info?.maxVolume ?: 0,
                 remote = info?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE,
+                duration = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0),
+                position = c.playbackState?.position?.coerceAtLeast(0) ?: 0,
+                positionAt = c.playbackState?.lastPositionUpdateTime ?: 0,
+                speed = c.playbackState?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
             ),
         )
     }
@@ -135,6 +154,7 @@ class MusicModel(context: Context) {
     }
 
     fun next() = controller?.transportControls?.skipToNext()
+    fun seekTo(ms: Long) = controller?.transportControls?.seekTo(ms.coerceAtLeast(0))
     fun previous() = controller?.transportControls?.skipToPrevious()
 
     /** Spotify's volume, on whichever speaker it plays (0..maxVolume). */

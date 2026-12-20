@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.statusBars())
         }
-        // Awake while plugged in, when that's on.
+        // Awake while plugged in, when that's on, and while the TV or Spotify plays, when that's on.
         charging.value = isCharging()
         // System broadcasts reach a receiver that isn't exported.
         ContextCompat.registerReceiver(this, power, IntentFilter().apply {
@@ -57,7 +57,9 @@ class MainActivity : ComponentActivity() {
             addAction(Intent.ACTION_POWER_DISCONNECTED)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
         lifecycleScope.launch {
-            combine(model.awakeWhileCharging, charging) { on, plugged -> on && plugged }.collect { awake ->
+            combine(model.awakeWhileCharging, charging, model.playingAnything, model.wall.state) { on, plugged, playing, wall ->
+                (on && plugged) || (playing && wall.awakeWhilePlaying)
+            }.collect { awake ->
                 if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
@@ -121,6 +123,13 @@ class MainActivity : ComponentActivity() {
             model.spotify.finish(it)
             intent.data = null
         }
+        // Something started playing while the screen was off: light it and show Home.
+        if (intent?.getBooleanExtra(EXTRA_WAKE, false) == true) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) setTurnScreenOn(true)
+            else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+            model.showHome.value = true
+            intent.removeExtra(EXTRA_WAKE)
+        }
         if (intent?.getBooleanExtra(EXTRA_NOW_PLAYING, false) == true) {
             model.showNowPlaying.value = true
             intent.removeExtra(EXTRA_NOW_PLAYING)
@@ -134,11 +143,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        // Turning the screen on is only for the wake that brought it here.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) setTurnScreenOn(false)
+        else @Suppress("DEPRECATION") window.clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         model.wentToBackground()
     }
 
     companion object {
         const val EXTRA_NOW_PLAYING = "nowPlaying"
+        const val EXTRA_WAKE = "wake"
     }
 }
 

@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- To open the Spotify app from the House tab (Android 11+ hides other apps unless they're named). -->
+    <!-- To open the Spotify app from Home and Music (Android 11+ hides other apps unless they're named). -->
     <queries>
         <package android:name="com.spotify.music" />
     </queries>
@@ -14,6 +14,12 @@
     <!-- While the TV plays: the controls in the notification and on the lock screen keep the TV connection open. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- When the TV or Spotify starts playing, the wall tablet's screen turns on and shows Home: lighting the screen
+         (Android 14 and later also ask the person under Special app access › Turn screen on) and coming to the front
+         while the screen was off (Display over other apps, which the person turns on in Settings). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- No cloud backup or device transfer (allowBackup for Android 8 to 11, the rules for 12 and up): add-on
          addresses can hold personal keys, so they stay on this device. Settings will offer a backup file instead. -->

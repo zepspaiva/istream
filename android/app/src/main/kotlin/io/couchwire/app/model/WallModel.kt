@@ -52,6 +52,10 @@ class WallModel(private val scope: CoroutineScope, private val settings: Setting
         val restMinutes: Int = 2,
         /** The resting screen turns the brightness down in the evening. */
         val dimAtNight: Boolean = true,
+        /** No resting screen while the TV or Spotify plays, and the tablet's screen stays on. */
+        val awakeWhilePlaying: Boolean = true,
+        /** When the TV or Spotify starts playing, the screen turns on (or the resting screen goes) and Home shows. */
+        val wakeOnPlayback: Boolean = true,
         val place: Place? = null,
         /** The second clock's time zone (null: off) and its label. José's family is in Salvador, Bahia. */
         val secondZone: String? = "America/Bahia",
@@ -120,6 +124,8 @@ class WallModel(private val scope: CoroutineScope, private val settings: Setting
     fun setAppearance(value: Appearance) = change { it.copy(appearance = value) }
     fun setRestMinutes(value: Int) = change { it.copy(restMinutes = value) }
     fun setDimAtNight(value: Boolean) = change { it.copy(dimAtNight = value) }
+    fun setAwakeWhilePlaying(value: Boolean) = change { it.copy(awakeWhilePlaying = value) }
+    fun setWakeOnPlayback(value: Boolean) = change { it.copy(wakeOnPlayback = value) }
     fun setSecondClock(zone: String?, label: String) = change { it.copy(secondZone = zone, secondLabel = label.trim()) }
 
     fun setPlace(place: Place?) {
@@ -212,6 +218,8 @@ class WallModel(private val scope: CoroutineScope, private val settings: Setting
         put("appearance", s.appearance.name)
         put("restMinutes", s.restMinutes)
         put("dimAtNight", s.dimAtNight)
+        put("awakeWhilePlaying", s.awakeWhilePlaying)
+        put("wakeOnPlayback", s.wakeOnPlayback)
         s.place?.let { p ->
             put("place", buildJsonObject {
                 put("name", p.name)
@@ -252,6 +260,8 @@ class WallModel(private val scope: CoroutineScope, private val settings: Setting
                 appearance = str("appearance")?.let { runCatching { Appearance.valueOf(it) }.getOrNull() } ?: state.appearance,
                 restMinutes = (o["restMinutes"] as? JsonPrimitive)?.intOrNull ?: state.restMinutes,
                 dimAtNight = (o["dimAtNight"] as? JsonPrimitive)?.booleanOrNull ?: state.dimAtNight,
+                awakeWhilePlaying = (o["awakeWhilePlaying"] as? JsonPrimitive)?.booleanOrNull ?: state.awakeWhilePlaying,
+                wakeOnPlayback = (o["wakeOnPlayback"] as? JsonPrimitive)?.booleanOrNull ?: state.wakeOnPlayback,
                 place = place,
                 secondZone = str("secondZone")?.let { it.ifEmpty { null } } ?: if (o.containsKey("secondZone")) null else state.secondZone,
                 secondLabel = str("secondLabel") ?: state.secondLabel,

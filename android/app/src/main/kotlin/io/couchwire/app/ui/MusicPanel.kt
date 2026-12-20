@@ -43,7 +43,7 @@ import io.couchwire.app.model.MusicModel
 import io.couchwire.app.model.SpotifyAccount
 import kotlin.math.roundToInt
 
-/** Follows the tablet's Spotify while shown, and which speaker plays (Spotify's answer, every 15 seconds). */
+/** The tablet's Spotify, and which speaker plays (Spotify's answer, every 15 seconds while shown). */
 @Composable
 fun rememberMusic(model: AppModel): Pair<MusicModel.State, SpotifyAccount.State> {
     val music = model.music
@@ -54,21 +54,18 @@ fun rememberMusic(model: AppModel): Pair<MusicModel.State, SpotifyAccount.State>
             kotlinx.coroutines.delay(15_000)
         }
     }
-    // Home's card and the resting screen's strip can both be up: Spotify is followed while either is.
+    // Spotify is followed all the time (to wake the screen when music starts); coming back from Android's settings,
+    // where the person may just have allowed it, looks again.
     LifecycleResumeEffect(music) {
-        musicFollowers++
         music.start()
-        onPauseOrDispose { if (--musicFollowers == 0) music.stop() }
+        onPauseOrDispose { }
     }
     val state by music.state.collectAsState()
     return state to account
 }
 
-/** How many shown places follow Spotify now. */
-private var musicFollowers = 0
-
 /** Where the music plays, in words: Spotify's speaker name when signed in, else what the tablet knows. */
-private fun where(now: MusicModel.NowPlaying, account: SpotifyAccount.State) = when {
+fun where(now: MusicModel.NowPlaying, account: SpotifyAccount.State) = when {
     account.playingOn != null -> account.playingOn!!.name
     now.remote -> "a speaker"
     else -> "this tablet"
@@ -246,7 +243,7 @@ private fun SpeakerPicker(model: AppModel, account: SpotifyAccount.State, open: 
 }
 
 @Composable
-private fun JamDialog(link: String, close: () -> Unit) {
+fun JamDialog(link: String, close: () -> Unit) {
     AlertDialog(
         onDismissRequest = close,
         containerColor = palette.card,

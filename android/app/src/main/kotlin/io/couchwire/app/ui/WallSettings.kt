@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -61,6 +62,45 @@ fun RestingSettings(model: AppModel) {
         colors = ListItemDefaults.colors(containerColor = palette.ground),
         modifier = Modifier.selectable(state.dimAtNight, role = Role.Switch) { model.wall.setDimAtNight(!state.dimAtNight) },
     )
+    ListItem(
+        headlineContent = { Text("Stay awake while something plays") },
+        supportingContent = { Text("No resting screen while the TV or Spotify plays, and the tablet's screen stays on.") },
+        trailingContent = { Switch(checked = state.awakeWhilePlaying, onCheckedChange = null) },
+        colors = ListItemDefaults.colors(containerColor = palette.ground),
+        modifier = Modifier.selectable(state.awakeWhilePlaying, role = Role.Switch) { model.wall.setAwakeWhilePlaying(!state.awakeWhilePlaying) },
+    )
+    ListItem(
+        headlineContent = { Text("Show Home when something starts") },
+        supportingContent = { Text("When someone starts watching on the TV or plays music on Spotify, the screen turns on and shows Home.") },
+        trailingContent = { Switch(checked = state.wakeOnPlayback, onCheckedChange = null) },
+        colors = ListItemDefaults.colors(containerColor = palette.ground),
+        modifier = Modifier.selectable(state.wakeOnPlayback, role = Role.Switch) { model.wall.setWakeOnPlayback(!state.wakeOnPlayback) },
+    )
+    if (state.wakeOnPlayback) WakeAccess(model)
+}
+
+/** The two Android permissions that turning the screen on needs, each with a button to its settings page. */
+@Composable
+private fun WakeAccess(model: AppModel) {
+    val waker = model.waker
+    // Read again on coming back from Android's settings.
+    var front by remember { mutableStateOf(waker.canComeToFront) }
+    LifecycleResumeEffect(waker) {
+        front = waker.canComeToFront
+        onPauseOrDispose { }
+    }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Android asks for two permissions for this, once: Display over other apps (to come to the front while the screen is off)" +
+                if (waker.needsScreenAccess) " and Turn screen on." else ".",
+            fontSize = 14.sp, color = palette.muted,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!front) PillButton("Display over other apps", waker::openFrontAccessSettings, tone = Tone.ACTION)
+            else PillButton("Display over other apps: allowed", {}, tone = Tone.INSET, enabled = false, bold = false)
+            if (waker.needsScreenAccess) PillButton("Turn screen on", waker::openScreenAccessSettings, tone = Tone.CARD)
+        }
+    }
 }
 
 /** Type a city, pick it from Open-Meteo's matches. */

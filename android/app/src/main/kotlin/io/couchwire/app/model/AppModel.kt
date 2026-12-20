@@ -30,6 +30,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 
 const val TAG = "Couchwire"
 const val MAX_RECENT_SEARCHES = 10
@@ -56,6 +59,7 @@ class AppModel(context: Context) {
     val music = MusicModel(context)
     val spotify = SpotifyAccount(scope, settings, http)
     val wall = WallModel(scope, settings, http)
+    val waker = ScreenWaker(context)
 
     private val _phase = MutableStateFlow(Phase.LOADING)
     val phase: StateFlow<Phase> = _phase.asStateFlow()
@@ -65,6 +69,17 @@ class AppModel(context: Context) {
     private var inFront = false
     val isInFront get() = inFront
     private var serviceStarted = false
+
+    /** The resting screen shows (the wall tablet's clock, weather and calendar, after a while without a touch). */
+    val resting = MutableStateFlow(false)
+    /** Asks the screen to go to Home and leave the resting screen: something started playing. */
+    val showHome = MutableStateFlow(false)
+
+    /** The TV plays a video (or is paused in one), or Spotify plays. */
+    val playingAnything: StateFlow<Boolean> = combine(tv.state, tv.status, music.state) { player, status, music ->
+        (status == TvConnection.Status.CONNECTED && player?.isActive == true) ||
+            (music as? MusicModel.State.Playing)?.now?.playing == true
+    }.stateIn(scope, SharingStarted.Eagerly, false)
 
     /** Now Playing is open (from the playback bar or the notification). */
     val showNowPlaying = MutableStateFlow(false)
@@ -92,10 +107,45 @@ class AppModel(context: Context) {
             refreshPhase()
             if (inFront) becameActive()
         }
+        // Spotify is followed from the start, so music starting can wake the screen.
+        scope.launch { music.start() }
+        wakeOnPlayback()
         // The notification and lock-screen controls, whenever the TV plays something.
         scope.launch {
             tv.state.collect { state ->
                 if (state?.isActive == true && tv.isConnected) startPlaybackService()
+            }
+        }
+    }
+
+    /**
+     * When the TV or Spotify starts playing (after at least 20 s of nothing, so a song change or a pause doesn't
+     * count), the wall shows Home: the screen turns on if it was off, the resting screen goes. Not when the person is
+     * using the tablet: they started it.
+     */
+    private fun wakeOnPlayback() {
+        val createdAt = android.os.SystemClock.elapsedRealtime()
+        var wasPlaying = false
+        var stoppedAt = 0L
+        scope.launch {
+            playingAnything.collect { playing ->
+                val clock = android.os.SystemClock.elapsedRealtime()
+                if (!playing) {
+                    if (wasPlaying) stoppedAt = clock
+                    wasPlaying = false
+                    return@collect
+                }
+                if (wasPlaying) return@collect
+                wasPlaying = true
+                if (stoppedAt != 0L && clock - stoppedAt < 20_000) return@collect
+                // Already playing when the app started: not a start.
+                if (clock - createdAt < 8_000) return@collect
+                if (!wall.state.value.wakeOnPlayback) return@collect
+                val screenOn = waker.screenOn
+                if (inFront && screenOn && !resting.value) return@collect
+                Log.i(TAG, "playback started: showing Home")
+                showHome.value = true
+                if (!screenOn || !inFront) waker.wake()
             }
         }
     }
@@ -433,7 +483,8 @@ class AppModel(context: Context) {
             while (true) {
                 delay(25_000)
                 if (inFront) return@launch
-                if (tv.nowPlaying == null) {
+                // Kept connected when the screen should wake for the TV playing.
+                if (tv.nowPlaying == null && !wall.state.value.wakeOnPlayback) {
                     tv.stop()
                     return@launch
                 }
