@@ -44,6 +44,8 @@ class HouseModel(private val scope: CoroutineScope, private val settings: Settin
         val tiles: List<Tile> = emptyList(),
         /** The Spotify Jam invite link, shown as a QR code. */
         val jamLink: String? = null,
+        /** The card run last that Home Assistant took (id), shown in terracotta on Home. */
+        val lastRun: String? = null,
     )
 
     /**
@@ -154,7 +156,7 @@ class HouseModel(private val scope: CoroutineScope, private val settings: Settin
                     else -> error("This card has nothing to run.")
                 }
             }.exceptionOrNull()
-            _state.update { it.copy(running = it.running - tile.id) }
+            _state.update { it.copy(running = it.running - tile.id, lastRun = if (problem == null) tile.id else it.lastRun) }
             done(problem?.let { it.message ?: "That didn't start." })
         }
     }

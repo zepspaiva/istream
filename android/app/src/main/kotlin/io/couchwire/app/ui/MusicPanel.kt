@@ -1,17 +1,22 @@
 package io.couchwire.app.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeDown
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Speaker
+import androidx.compose.material.icons.outlined.Tablet
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,36 +25,29 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
-import androidx.compose.foundation.Image
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Tablet
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.couchwire.app.model.AppModel
 import io.couchwire.app.model.MusicModel
 import io.couchwire.app.model.SpotifyAccount
 import kotlin.math.roundToInt
 
-/**
- * The tablet's Spotify at the top of the House tab: the album art, what's playing, play/pause/skip and the volume,
- * wherever it plays; which speaker, and the others to move it to (Spotify's Web API, when signed in). A pasted Jam link shows as a QR code
- * beside it.
- */
+/** Follows the tablet's Spotify while shown, and which speaker plays (Spotify's answer, every 15 seconds). */
 @Composable
-fun MusicPanel(model: AppModel, jamLink: String?, open: (Route) -> Unit, modifier: Modifier = Modifier) {
+fun rememberMusic(model: AppModel): Pair<MusicModel.State, SpotifyAccount.State> {
     val music = model.music
     val account by model.spotify.state.collectAsState()
-    // Which speaker plays: Spotify's own answer, read again every 15 seconds while the card shows.
     LaunchedEffect(account.signedIn) {
         while (account.signedIn) {
             model.spotify.refresh()
@@ -61,115 +59,147 @@ fun MusicPanel(model: AppModel, jamLink: String?, open: (Route) -> Unit, modifie
         onPauseOrDispose { music.stop() }
     }
     val state by music.state.collectAsState()
-    if (state == MusicModel.State.NoSpotify && jamLink == null) return
-    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (state != MusicModel.State.NoSpotify) {
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f).fillMaxHeight()) {
-                when (val s = state) {
-                    is MusicModel.State.Playing -> PlayingCard(model, s.now, account, open)
-                    MusicModel.State.NeedsAccess -> Prompt(
-                        "Show Spotify here",
-                        "Let Couchwire see what the Spotify app plays: turn on Couchwire under Notification access. (If it's greyed out: App info › ⋮ › Allow restricted settings.)",
-                        "Allow", music::openAccessSettings,
-                    )
-                    else -> Prompt("Spotify isn't playing", "Start something in Spotify and it shows here.", "Open Spotify", music::openSpotify)
-                }
-            }
-        }
-        if (jamLink != null) {
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.width(300.dp).fillMaxHeight()) {
-                Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Join the Jam", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    QrCode(jamLink, Modifier.size(220.dp))
-                    Text(
-                        "Scan with your phone's camera to add songs.", style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
-    }
+    return state to account
 }
 
-@Composable
-private fun Prompt(title: String, line: String, button: String, action: () -> Unit) {
-    Row(Modifier.padding(24.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = Accent, modifier = Modifier.size(48.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(line, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        FilledTonalButton(onClick = action) { Text(button) }
-    }
+/** Where the music plays, in words: Spotify's speaker name when signed in, else what the tablet knows. */
+private fun where(now: MusicModel.NowPlaying, account: SpotifyAccount.State) = when {
+    account.playingOn != null -> account.playingOn!!.name
+    now.remote -> "a speaker"
+    else -> "this tablet"
 }
 
+/**
+ * Home's Music card: the tablet's Spotify (album art, what's playing, previous, play/pause, next, the volume) and which
+ * speaker plays. The speaker line moves the music to another; ⋯ opens Spotify and the Jam's QR code. Nothing shows
+ * without Spotify on the tablet or a Jam link.
+ */
 @Composable
-private fun PlayingCard(model: AppModel, now: MusicModel.NowPlaying, account: SpotifyAccount.State, open: (Route) -> Unit) {
+fun MusicCard(model: AppModel, jamLink: String?, open: (Route) -> Unit, modifier: Modifier = Modifier) {
+    val (state, account) = rememberMusic(model)
     val music = model.music
+    if (state == MusicModel.State.NoSpotify && jamLink == null) return
     var picking by remember { mutableStateOf(false) }
-    Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        val art = now.art
-        if (art != null) {
-            Image(
-                art.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(200.dp).clip(RoundedCornerShape(12.dp)),
-            )
-        } else {
-            Artwork(now.artUri, Modifier.size(200.dp).clip(RoundedCornerShape(12.dp)), now.album.orEmpty())
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                now.title ?: "Spotify", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                listOfNotNull(now.artist, now.album).joinToString(" · "),
-                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconButton(onClick = music::previous, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(36.dp))
+    var showJam by remember { mutableStateOf(false) }
+    CwCard(modifier.fillMaxWidth()) {
+        when (val s = state) {
+            is MusicModel.State.Playing -> {
+                val now = s.now
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AlbumArt(now, Modifier.size(124.dp).clip(RoundedCornerShape(26.dp)))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            Modifier.clip(CircleShape).clickable { picking = true; model.spotify.refresh() }.padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                if (account.playingOn == null && !now.remote) Icons.Outlined.Tablet else Icons.Outlined.Speaker,
+                                contentDescription = null, tint = palette.sage, modifier = Modifier.size(18.dp),
+                            )
+                            Text("Playing on ${where(now, account)}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.sage, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(now.title ?: "Spotify", fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 27.sp, lineHeight = 30.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(now.artist, now.album).joinToString(" · "), fontSize = 16.sp, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    MoreMenu(jamLink, music::openSpotify, speakers = { picking = true; model.spotify.refresh() }, jam = { showJam = true })
                 }
-                FilledIconButton(onClick = music::playPause, modifier = Modifier.size(64.dp)) {
-                    Icon(
-                        if (now.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (now.playing) "Pause" else "Play", modifier = Modifier.size(36.dp),
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RoundIconButton(Icons.Filled.SkipPrevious, "Previous", music::previous)
+                    RoundIconButton(
+                        if (now.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (now.playing) "Pause" else "Play",
+                        music::playPause, tone = Tone.ACTION, width = 84.dp,
                     )
+                    RoundIconButton(Icons.Filled.SkipNext, "Next", music::next)
+                    if (now.maxVolume > 0) {
+                        Row(Modifier.weight(1f).padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
+                            DragBar(
+                                now.volume.toFloat() / now.maxVolume, "Music volume", Modifier.weight(1f),
+                                onChange = { f -> music.setVolume((f * now.maxVolume).roundToInt()) },
+                            )
+                        }
+                    }
                 }
-                IconButton(onClick = music::next, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Filled.SkipNext, contentDescription = "Next", modifier = Modifier.size(36.dp))
-                }
-                Spacer(Modifier.width(8.dp))
             }
-            // Where it plays: the speaker's name from Spotify when signed in, else what the tablet knows.
-            val where = account.playingOn
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(
-                    if (where == null && !now.remote) Icons.Outlined.Tablet else Icons.Outlined.Speaker,
-                    contentDescription = null, tint = Accent,
-                )
-                Text(
-                    when {
-                        where != null -> "Playing on ${where.name}"
-                        now.remote -> "Playing on a speaker"
-                        else -> "Playing on this tablet"
-                    },
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                )
-            }
-            if (now.maxVolume > 0) VolumeSlider(now.volume, now.maxVolume, music::setVolume)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton(onClick = { picking = true; model.spotify.refresh() }) {
-                    Icon(Icons.Outlined.Speaker, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Speakers")
-                }
-                OutlinedButton(onClick = music::openSpotify) { Text("Open Spotify") }
-            }
+            MusicModel.State.NeedsAccess -> Prompt(
+                "Show Spotify here",
+                "Turn on Couchwire under Notification access. If it's greyed out: App info › ⋮ › Allow restricted settings.",
+                "Allow", music::openAccessSettings, jamLink, jam = { showJam = true },
+            )
+            MusicModel.State.NoSpotify -> Prompt("Spotify Jam", "Friends scan the code to add songs.", "Show the code", { showJam = true }, null) {}
+            else -> Prompt("Nothing playing", "Start something in Spotify and it shows here.", "Open Spotify", music::openSpotify, jamLink, jam = { showJam = true })
         }
     }
     if (picking) SpeakerPicker(model, account, open, close = { picking = false })
+    if (showJam && jamLink != null) JamDialog(jamLink) { showJam = false }
+}
+
+@Composable
+private fun MoreMenu(jamLink: String?, openSpotify: () -> Unit, speakers: () -> Unit, jam: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        RoundIconButton(Icons.Outlined.MoreHoriz, "More", { open = true }, tone = Tone.CLEAR, size = 52.dp, iconTint = palette.muted)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = palette.card, shape = RoundedCornerShape(24.dp)) {
+            DropdownMenuItem(text = { Text("Speakers") }, onClick = { open = false; speakers() })
+            DropdownMenuItem(text = { Text("Open Spotify") }, onClick = { open = false; openSpotify() })
+            if (jamLink != null) DropdownMenuItem(text = { Text("Join the Jam") }, onClick = { open = false; jam() })
+        }
+    }
+}
+
+@Composable
+private fun Prompt(title: String, line: String, button: String, action: () -> Unit, jamLink: String?, jam: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconDot(Icons.Outlined.MusicNote, size = 56.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 22.sp)
+            Text(line, fontSize = 15.sp, color = palette.muted)
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PillButton(button, action, tone = Tone.ACTION)
+        if (jamLink != null) PillButton("Join the Jam", jam)
+    }
+}
+
+/** The album art from Spotify, or abstract art when there's none. */
+@Composable
+fun AlbumArt(now: MusicModel.NowPlaying, modifier: Modifier) {
+    val art = now.art
+    if (art != null) {
+        Image(art.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+    } else {
+        Artwork(now.artUri, modifier, now.album ?: now.title.orEmpty())
+    }
+}
+
+/**
+ * The resting screen's music strip: round art, what's playing and where, and one pause button that works without
+ * waking the tablet. Nothing when nothing plays.
+ */
+@Composable
+fun MusicStrip(model: AppModel, modifier: Modifier = Modifier) {
+    val (state, account) = rememberMusic(model)
+    val now = (state as? MusicModel.State.Playing)?.now ?: return
+    Row(
+        modifier.clip(RoundedCornerShape(40.dp)).background(palette.card).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AlbumArt(now, Modifier.size(56.dp).clip(CircleShape))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(now.title ?: "Spotify", fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 20.sp, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(now.artist, where(now, account).replaceFirstChar { it.uppercase() }).joinToString(" · "),
+                fontSize = 15.sp, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        RoundIconButton(
+            if (now.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (now.playing) "Pause" else "Play",
+            model.music::playPause, tone = Tone.SOLID, width = 72.dp,
+        )
+    }
 }
 
 /** Spotify's speakers, big enough to tap from the sofa: the playing one marked; a tap moves the music there. */
@@ -177,74 +207,67 @@ private fun PlayingCard(model: AppModel, now: MusicModel.NowPlaying, account: Sp
 private fun SpeakerPicker(model: AppModel, account: SpotifyAccount.State, open: (Route) -> Unit, close: () -> Unit) {
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("Play on") },
+        containerColor = palette.card,
+        shape = RoundedCornerShape(34.dp),
+        title = { Text("Play on", fontFamily = Outfit) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val devices = account.devices
                 when {
                     !account.signedIn -> Text("To see and pick Spotify's speakers here, sign in to Spotify in Settings › Spotify.")
-                    devices == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    devices == null -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = palette.action, trackColor = palette.track)
                     devices.isEmpty() -> Text("Spotify sees no speakers right now. Open Spotify on a speaker's app, or ask Alexa to play Spotify.")
                     else -> devices.forEach { device ->
-                        Surface(
+                        PillButton(
+                            device.name + if (device.active) " · playing" else "",
                             onClick = {
                                 if (!device.active) model.spotify.playOn(device) { problem -> problem?.let(model::notify) }
                                 close()
                             },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (device.active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
-                        ) {
-                            Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Icon(Icons.Outlined.Speaker, contentDescription = null)
-                                Text(device.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                                if (device.active) Text("Playing", style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                            tone = if (device.active) Tone.ACTION else Tone.INSET,
+                            icon = Icons.Outlined.Speaker, height = 64.dp, centered = false,
+                        )
                     }
                 }
-                account.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                account.error?.let { Text(it, color = palette.actionText) }
             }
         },
         confirmButton = {
-            if (!account.signedIn) TextButton(onClick = { close(); open(Route.Settings) }) { Text("Open Settings") }
-            else TextButton(onClick = close) { Text("Close") }
+            if (!account.signedIn) TextButton(onClick = { close(); open(Route.Settings) }) { Text("Open Settings", color = palette.actionText) }
+            else TextButton(onClick = close) { Text("Close", color = palette.actionText) }
         },
     )
 }
 
-/** The volume in Spotify's own steps, sent as the finger moves. */
 @Composable
-private fun VolumeSlider(volume: Int, max: Int, set: (Int) -> Unit) {
-    var dragging by remember { mutableStateOf<Float?>(null) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(Icons.AutoMirrored.Filled.VolumeDown, contentDescription = null)
-        Slider(
-            value = dragging ?: volume.toFloat(),
-            valueRange = 0f..max.toFloat(),
-            onValueChange = { value ->
-                val step = value.roundToInt()
-                if (step != dragging?.roundToInt()) set(step)
-                dragging = value
-            },
-            onValueChangeFinished = { dragging = null },
-            modifier = Modifier.weight(1f),
-        )
-        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null)
-    }
+private fun JamDialog(link: String, close: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = close,
+        containerColor = palette.card,
+        shape = RoundedCornerShape(34.dp),
+        title = { Text("Join the Jam", fontFamily = Outfit) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                QrCode(link, Modifier.size(260.dp))
+                Text("Scan with your phone's camera to add songs.", color = palette.muted, textAlign = TextAlign.Center)
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text("Close", color = palette.actionText) } },
+    )
 }
 
-/** [text] as a QR code: black on a white square with a quiet margin, so any camera reads it off the dark screen. */
+/** [text] as a QR code: black on a white square with a quiet margin, so any camera reads it. */
 @Composable
 fun QrCode(text: String, modifier: Modifier = Modifier) {
     val matrix: BitMatrix? = remember(text) {
         runCatching { QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 2)) }.getOrNull()
     }
     if (matrix == null) {
-        Text("That link can't be made into a QR code.", color = MaterialTheme.colorScheme.error, modifier = modifier)
+        Text("That link can't be made into a QR code.", color = palette.actionText, modifier = modifier)
         return
     }
-    Canvas(modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Color.White)) {
+    Canvas(modifier.aspectRatio(1f).clip(RoundedCornerShape(22.dp)).background(Color.White)) {
         val cell = size.minDimension / matrix.width
         for (y in 0 until matrix.height) for (x in 0 until matrix.width) {
             if (matrix[x, y]) drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))

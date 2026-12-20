@@ -81,7 +81,7 @@ class SearchState {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(model: AppModel, state: HomeState, open: (Route) -> Unit, resume: (Resume) -> Unit) {
+fun CatalogRows(model: AppModel, state: HomeState, open: (Route) -> Unit, resume: (Resume) -> Unit) {
     var refreshing by remember { mutableStateOf(false) }
     suspend fun load() {
         runCatching { model.content.home() }

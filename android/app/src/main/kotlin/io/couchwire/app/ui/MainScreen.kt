@@ -163,12 +163,12 @@ fun MainScreen(model: AppModel) {
                 Route.Addons -> AddonsScreen(model, back)
                 Route.Settings -> SettingsScreen(model, open, back)
                 null -> when (current) {
-                    Destination.HOME -> HomeScreen(model, home, open, ::resume)
+                    Destination.HOME -> CatalogRows(model, home, open, ::resume)
                     Destination.FOR_YOU -> ForYouScreen(model, open)
                     Destination.LIBRARY -> LibraryScreen(model, open)
                     Destination.TV -> TvScreen(model, openTitle)
                     Destination.SEARCH -> SearchScreen(model, search, open)
-                    Destination.HOUSE -> HouseScreen(model, open)
+                    Destination.HOUSE -> HomeScreen(model, open, ::resume, goToWatch = { current = Destination.HOME })
                 }
             }
             RatingPromptCard(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
