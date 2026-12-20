@@ -93,6 +93,21 @@ fun WhoIsWatching(model: AppModel, modifier: Modifier = Modifier) {
     if (adding) NameDialog("Add a profile", "") { name -> adding = false; name?.let(model::addProfile) }
 }
 
+/** Who's watching, as a floating card that rows scroll under (Home's sticky header). */
+@Composable
+fun FloatingWhoIsWatching(model: AppModel) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 3.dp,
+            shadowElevation = 6.dp,
+        ) {
+            WhoIsWatching(model, Modifier.padding(top = 10.dp, bottom = 8.dp))
+        }
+    }
+}
+
 /** A name, typed: done(name), or done(null) when cancelled. */
 @Composable
 fun NameDialog(title: String, initial: String, done: (String?) -> Unit) {

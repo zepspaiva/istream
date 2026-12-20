@@ -1,5 +1,6 @@
 package io.couchwire.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.couchwire.app.model.AppModel
+import io.couchwire.core.model.Card
 import io.couchwire.core.tv.PlayerState
 import io.couchwire.core.tv.PlayerTrack
 import io.couchwire.core.tv.TvConnection
@@ -42,14 +45,14 @@ import kotlin.math.abs
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NowPlayingSheet(model: AppModel, onDismiss: () -> Unit) {
+fun NowPlayingSheet(model: AppModel, openTitle: (Card) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        NowPlaying(model, onDismiss)
+        NowPlaying(model, openTitle, onDismiss)
     }
 }
 
 @Composable
-private fun NowPlaying(model: AppModel, close: () -> Unit) {
+private fun NowPlaying(model: AppModel, openTitle: (Card) -> Unit, close: () -> Unit) {
     val player by model.tv.state.collectAsState()
     val status by model.tv.status.collectAsState()
     val tracks by model.tv.tracks.collectAsState()
@@ -73,8 +76,17 @@ private fun NowPlaying(model: AppModel, close: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             if (now != null) {
-                Artwork(now.artworkUrl, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)), now.name)
+                val card = now.titleCard()
+                val artwork = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
+                Artwork(now.artworkUrl, if (card != null) artwork.clickable { openTitle(card) } else artwork, now.name)
                 Heading(now)
+                if (card != null) {
+                    FilledTonalButton(onClick = { openTitle(card) }) {
+                        Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (card.type == io.couchwire.core.model.MediaType.SERIES) "About this show" else "About this movie")
+                    }
+                }
                 Timeline(model, now, sentTo)
                 Transport(model, now, sentTo)
                 Choices(model, tracks.audio, tracks.subs)

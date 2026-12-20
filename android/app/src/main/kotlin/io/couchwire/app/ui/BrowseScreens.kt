@@ -1,5 +1,6 @@
 package io.couchwire.app.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -57,7 +58,7 @@ class SearchState {
 
 // MARK: Home
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(model: AppModel, state: HomeState, open: (Route) -> Unit, resume: (Resume) -> Unit) {
     var refreshing by remember { mutableStateOf(false) }
@@ -100,7 +101,8 @@ fun HomeScreen(model: AppModel, state: HomeState, open: (Route) -> Unit, resume:
                     verticalArrangement = Arrangement.spacedBy(28.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    item { WhoIsWatching(model) }
+                    // Stays at the top as the rows scroll under it.
+                    stickyHeader(key = "who") { FloatingWhoIsWatching(model) }
                     if (home.continueWatching.isNotEmpty()) {
                         item { ContinueRow(home.continueWatching, resume) { open(Route.Title(it.card)) } }
                     }

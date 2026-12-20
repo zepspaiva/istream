@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,11 +23,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.couchwire.app.model.AppModel
 import io.couchwire.app.model.Playback
+import io.couchwire.core.model.Card
+import io.couchwire.core.model.MediaType
+import io.couchwire.core.tv.PlayerState
 import io.couchwire.core.tv.TvConnection
 
-/** Above the content: what's being sent to the TV, then what the TV is playing. Mirrors PlaybackBar in Components.swift. */
+/**
+ * Above the content: what's being sent to the TV, then what the TV is playing. Mirrors PlaybackBar in Components.swift.
+ * A tap opens Now Playing; the info button opens the title's page.
+ */
 @Composable
-fun PlaybackBar(model: AppModel, modifier: Modifier = Modifier) {
+fun PlaybackBar(model: AppModel, openTitle: (Card) -> Unit, modifier: Modifier = Modifier) {
     val sending by model.playback.state.collectAsState()
     val player by model.tv.state.collectAsState()
     val status by model.tv.status.collectAsState()
@@ -56,7 +63,7 @@ fun PlaybackBar(model: AppModel, modifier: Modifier = Modifier) {
                     Icon(Icons.Filled.Close, contentDescription = "Hide", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            is io.couchwire.core.tv.PlayerState -> Bar(target.artworkUrl, onClick = { model.showNowPlaying.value = true }) {
+            is PlayerState -> Bar(target.artworkUrl, onClick = { model.showNowPlaying.value = true }) {
                 Column(Modifier.weight(1f)) {
                     Text(target.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
@@ -64,6 +71,11 @@ fun PlaybackBar(model: AppModel, modifier: Modifier = Modifier) {
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
+                }
+                target.titleCard()?.let { card ->
+                    IconButton(onClick = { openTitle(card) }) {
+                        Icon(Icons.Outlined.Info, contentDescription = "About this title", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 if (target.screen == "intro") {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
@@ -104,4 +116,15 @@ private fun Bar(artwork: String?, onClick: (() -> Unit)? = null, content: @Compo
             content()
         }
     }
+}
+
+/** The title the TV is playing, to open its page; null when the TV didn't say which one (a video sent by another app). */
+internal fun PlayerState.titleCard(): Card? = ref?.let {
+    Card(
+        id = it.contentId,
+        type = MediaType.of(it.type ?: if (season != null) "series" else "movie"),
+        name = name,
+        poster = poster,
+        background = backdrop,
+    )
 }
