@@ -20,12 +20,19 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Cottage
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SettingsRemote
+import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.Weekend
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.sp
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,23 +60,19 @@ import kotlinx.coroutines.launch
 
 private enum class Destination(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Outlined.Home),
-    FOR_YOU("For you", Icons.Outlined.AutoAwesome),
-    LIBRARY("Library", Icons.Outlined.BookmarkBorder),
-    TV("TV", Icons.Outlined.Tv),
-    SEARCH("Search", Icons.Outlined.Search),
-    HOUSE("House", Icons.Outlined.Cottage),
+    WATCH("Watch", Icons.Outlined.SmartDisplay),
+    REMOTE("Remote", Icons.Outlined.SettingsRemote),
 }
 
 /**
- * Five destinations, each with its own stack of screens, and the sidebar on the left (settings, who's watching, what's
- * playing, the tabs); the popup while something is being sent to the TV.
+ * Three destinations (Home, Watch, Remote), each with its own stack of pages, and the rail on the left (logo, the
+ * three, Back on a page, Settings); the popup while something is being sent to the TV.
  */
 @Composable
 fun MainScreen(model: AppModel) {
     var current by rememberSaveable { mutableStateOf(Destination.HOME) }
     val stacks = remember { Destination.entries.associateWith { mutableStateListOf<Route>() } }
-    val home = remember { HomeState() }
-    val search = remember { SearchState() }
+    val watch = remember { WatchState() }
     val stack: SnapshotStateList<Route> = stacks.getValue(current)
     val activity = LocalActivity.current
     val open: (Route) -> Unit = { route ->
@@ -113,10 +116,10 @@ fun MainScreen(model: AppModel) {
     }
 
     val select: (Destination) -> Unit = { destination ->
-        // Tapping the open tab again goes back to its top; on Search's top, it starts typing.
+        // Tapping the open one again goes back to its top; on Watch's top, it starts typing a search.
         when {
             current != destination -> current = destination
-            destination == Destination.SEARCH && stack.isEmpty() -> search.focusAsked++
+            destination == Destination.WATCH && stacks.getValue(destination).isEmpty() -> watch.search.focusAsked++
             else -> stacks.getValue(destination).clear()
         }
     }
@@ -131,12 +134,11 @@ fun MainScreen(model: AppModel) {
     val popup = !tucked && sending.phase in POPUP_PHASES
     BackHandler(enabled = popup) { tucked = true }
     val top = stack.lastOrNull()
-    val forYouCount = model.recommendations.picks.collectAsState().value?.size ?: 0
 
-    // The TV page is where what's playing lives (the notification's tap lands there too).
+    // Remote is where what's playing lives (the notification's tap lands there too).
     val goToTv: () -> Unit = {
-        current = Destination.TV
-        stacks.getValue(Destination.TV).clear()
+        current = Destination.REMOTE
+        stacks.getValue(Destination.REMOTE).clear()
     }
     val notices = remember { SnackbarHostState() }
     LaunchedEffect(model) {
@@ -154,29 +156,36 @@ fun MainScreen(model: AppModel) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().padding(start = TABS_ROOM)) {
-            when (val route = top) {
-                is Route.Title -> key(route) { TitleScreen(model, route.card, open, back) }
-                is Route.Catalog -> key(route) { CatalogScreen(model, route.row, open, back) }
-                is Route.Person -> key(route) { PersonScreen(model, route, open, back) }
-                Route.Addons -> AddonsScreen(model, back)
-                Route.Settings -> SettingsScreen(model, open, back)
-                null -> when (current) {
-                    Destination.HOME -> CatalogRows(model, home, open, ::resume)
-                    Destination.FOR_YOU -> ForYouScreen(model, open)
-                    Destination.LIBRARY -> LibraryScreen(model, open)
-                    Destination.TV -> TvScreen(model, openTitle)
-                    Destination.SEARCH -> SearchScreen(model, search, open)
-                    Destination.HOUSE -> HomeScreen(model, open, ::resume, goToWatch = { current = Destination.HOME })
+    val player by model.tv.state.collectAsState()
+    val tvStatus by model.tv.status.collectAsState()
+    val playing = tvStatus == TvConnection.Status.CONNECTED && player?.isActive == true
+
+    Box(Modifier.fillMaxSize().background(palette.ground)) {
+        Row(Modifier.fillMaxSize().padding(EdgeRoom), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Rail(current, select, back = if (stack.isEmpty()) null else back, settings = { open(Route.Settings) }, playing = playing)
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                when (val route = top) {
+                    is Route.Title -> key(route) { TitleScreen(model, route.card, open, back) }
+                    is Route.Catalog -> key(route) { CatalogScreen(model, route.row, open, back) }
+                    is Route.Person -> key(route) { PersonScreen(model, route, open, back) }
+                    Route.Addons -> AddonsScreen(model, back)
+                    Route.Settings -> SettingsScreen(model, open, back)
+                    null -> when (current) {
+                        Destination.HOME -> HomeScreen(model, open, ::resume, goToWatch = { select(Destination.WATCH) })
+                        Destination.WATCH -> WatchScreen(model, watch, open, ::resume)
+                        Destination.REMOTE -> RemoteScreen(model, openTitle, open, ::resume)
+                    }
+                }
+                RatingPromptCard(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+                // What just happened ("The Matrix added to the Library"), for a moment at the top.
+                SnackbarHost(notices, Modifier.align(Alignment.TopCenter).widthIn(max = 560.dp)) { data ->
+                    Snackbar(
+                        data, shape = RoundedCornerShape(26.dp), containerColor = palette.darkCard,
+                        contentColor = palette.onDarkCard, dismissActionContentColor = palette.onDarkCardMuted,
+                    )
                 }
             }
-            RatingPromptCard(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
-            // What just happened ("The Matrix added to the Library"), for a moment at the top.
-            SnackbarHost(notices, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp).widthIn(max = 560.dp))
         }
-        // The sidebar stays on every screen, title pages included.
-        Sidebar(model, open = open, goToTv = goToTv, back = if (stack.isEmpty()) null else back, tabs = { FloatingTabs(current, select, forYouCount) })
         AnimatedVisibility(
             visible = popup,
             enter = fadeIn() + scaleIn(initialScale = 0.85f),
@@ -185,7 +194,7 @@ fun MainScreen(model: AppModel) {
         ) {
             Box(
                 Modifier.fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.55f))
+                    .background(Color.Black.copy(alpha = 0.45f))
                     .clickable(interactionSource = null, indication = null) { tucked = true },
                 contentAlignment = Alignment.Center,
             ) {
@@ -203,17 +212,17 @@ private val POPUP_PHASES = setOf(Playback.Phase.SENDING, Playback.Phase.FOLLOWIN
 private fun SendingPopup(state: Playback.State, tvName: String?, tuck: () -> Unit, cancel: () -> Unit, modifier: Modifier = Modifier) {
     val failed = state.phase == Playback.Phase.FAILED
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(34.dp),
+        color = palette.card,
         modifier = modifier.padding(24.dp).widthIn(max = 520.dp).fillMaxWidth()
             // Taps on the card stay on the card (the dark backdrop tucks it away).
             .clickable(interactionSource = null, indication = null) {},
     ) {
         Column {
-            Artwork(state.artwork, Modifier.fillMaxWidth().aspectRatio(16f / 9f), state.title)
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Artwork(state.artwork, Modifier.padding(12.dp).fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(24.dp)), state.title)
+            Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(state.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                    Text(state.title, fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 30.sp,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (state.subtitle.isNotEmpty()) {
                         Text(state.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -231,7 +240,7 @@ private fun SendingPopup(state: Playback.State, tvName: String?, tuck: () -> Uni
                     if (failed) {
                         Icon(Icons.Filled.Warning, contentDescription = null, tint = palette.actionText)
                     } else {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp, color = palette.action, trackColor = palette.track)
                     }
                     AnimatedContent(targetState = state.step, label = "step") { step ->
                         Text(step, style = MaterialTheme.typography.titleMedium)
@@ -239,10 +248,10 @@ private fun SendingPopup(state: Playback.State, tvName: String?, tuck: () -> Uni
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
                     if (failed) {
-                        Button(onClick = cancel) { Text("Close") }
+                        PillButton("Close", cancel, tone = Tone.ACTION)
                     } else {
-                        TextButton(onClick = cancel) { Text("Cancel") }
-                        FilledTonalButton(onClick = tuck) { Text("Hide") }
+                        PillButton("Cancel", cancel, tone = Tone.CLEAR)
+                        PillButton("Hide", tuck)
                     }
                 }
             }
@@ -250,34 +259,42 @@ private fun SendingPopup(state: Playback.State, tvName: String?, tuck: () -> Uni
     }
 }
 
-/** The tabs as one see-through floating column: the open one filled in the primary colour. */
+/**
+ * The rail: the logo, Home, Watch and Remote (the open one filled walnut; a terracotta dot on Remote while the TV
+ * plays), Back on a page opened from one, and Settings at the bottom.
+ */
 @Composable
-private fun FloatingTabs(current: Destination, select: (Destination) -> Unit, forYouCount: Int) {
-    FloatingSurface(shape = RoundedCornerShape(28.dp), modifier = Modifier.width(SIDEBAR_WIDTH)) {
-        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Destination.entries.forEach { destination ->
-                val on = current == destination
-                Surface(
-                    onClick = { select(destination) },
-                    shape = RoundedCornerShape(22.dp),
-                    color = if (on) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.fillMaxWidth().height(60.dp).semantics { selected = on; role = Role.Tab },
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        BadgedBox(badge = {
-                            if (destination == Destination.FOR_YOU && forYouCount > 0) {
-                                Badge { Text(if (forYouCount > 99) "99+" else "$forYouCount") }
-                            }
-                        }) {
-                            Icon(destination.icon, contentDescription = null, modifier = Modifier.size(22.dp))
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        Text(destination.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                    }
+private fun Rail(current: Destination, select: (Destination) -> Unit, back: (() -> Unit)?, settings: () -> Unit, playing: Boolean) {
+    val p = palette
+    Column(
+        Modifier.width(76.dp).fillMaxHeight().clip(RoundedCornerShape(38.dp)).background(p.card).padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier.padding(bottom = 14.dp).size(48.dp).clip(CircleShape).background(p.walnut).semantics { contentDescription = "Couchwire" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.Weekend, contentDescription = null, tint = if (p.dark) p.card else p.card, modifier = Modifier.size(26.dp))
+        }
+        Destination.entries.forEach { destination ->
+            val on = current == destination
+            Box {
+                RoundIconButton(
+                    destination.icon, destination.label, { select(destination) },
+                    tone = if (on) Tone.SOLID else Tone.CLEAR,
+                    modifier = Modifier.semantics { selected = on; role = Role.Tab },
+                )
+                if (destination == Destination.REMOTE && playing) {
+                    Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(12.dp).clip(CircleShape).background(p.card).padding(2.dp).clip(CircleShape).background(p.action))
                 }
             }
         }
+        AnimatedVisibility(back != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            RoundIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back", { back?.invoke() }, tone = Tone.INSET, modifier = Modifier.padding(top = 10.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        RoundIconButton(Icons.Outlined.Tune, "Settings", settings, tone = Tone.CLEAR, iconTint = p.muted)
     }
 }
 

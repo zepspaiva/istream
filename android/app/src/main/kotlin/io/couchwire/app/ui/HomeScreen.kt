@@ -224,11 +224,11 @@ private fun ContinueWatching(model: AppModel, resume: (Resume) -> Unit, open: (R
 
 /** A half-watched title: its picture, name and how far along. A tap resumes on the TV; a long press opens its page. */
 @Composable
-fun ResumeTile(item: Resume, resume: (Resume) -> Unit, open: (Route) -> Unit, modifier: Modifier = Modifier) {
+fun ResumeTile(item: Resume, resume: (Resume) -> Unit, open: (Route) -> Unit, modifier: Modifier = Modifier, color: androidx.compose.ui.graphics.Color = palette.card) {
     var menu by remember { mutableStateOf(false) }
     Box(modifier) {
         Column(
-            Modifier.clip(RoundedCornerShape(30.dp)).background(palette.card)
+            Modifier.clip(RoundedCornerShape(30.dp)).background(color)
                 .combinedClickableRow(onClick = { resume(item) }, onLongClick = { menu = true })
                 .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

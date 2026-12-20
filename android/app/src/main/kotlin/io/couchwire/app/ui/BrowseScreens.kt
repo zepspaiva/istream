@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.couchwire.app.model.AppModel
 import io.couchwire.core.model.Card
 import io.couchwire.core.model.MediaType
@@ -81,7 +82,7 @@ class SearchState {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CatalogRows(model: AppModel, state: HomeState, open: (Route) -> Unit, resume: (Resume) -> Unit) {
+fun CatalogRows(model: AppModel, state: HomeState, open: (Route) -> Unit, header: @Composable () -> Unit = {}) {
     var refreshing by remember { mutableStateOf(false) }
     suspend fun load() {
         runCatching { model.content.home() }
@@ -115,17 +116,15 @@ fun CatalogRows(model: AppModel, state: HomeState, open: (Route) -> Unit, resume
                     verticalArrangement = Arrangement.spacedBy(28.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    if (home.continueWatching.isNotEmpty()) {
-                        item { ContinueRow(home.continueWatching, resume) { open(Route.Title(it.card)) } }
-                    }
+                    item(key = "header") { header() }
                     val rows = home.rows
                     if (rows == null) {
                         item { ErrorState("Your add-ons didn't answer.") { refreshing = true } }
                     } else {
-                        if (rows.isEmpty() && home.continueWatching.isEmpty()) {
+                        if (rows.isEmpty()) {
                             item {
                                 EmptyState(Icons.Outlined.ViewModule, "Nothing here yet",
-                                    "Your add-ons have nothing to show on Home. Add one with catalogs from the add-ons button above.")
+                                    "Your add-ons have no catalogs to browse. Add one with catalogs in Settings › Add-ons.")
                             }
                         }
                         items(rows, key = { it.id }) { row -> CardRow(row, open) }
@@ -136,51 +135,11 @@ fun CatalogRows(model: AppModel, state: HomeState, open: (Route) -> Unit, resume
     }
 }
 
-/** Continue watching: a tap resumes on the TV; a long press opens the title. */
-@Composable
-private fun ContinueRow(items: List<Resume>, resume: (Resume) -> Unit, details: (Resume) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Continue watching", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(items, key = { it.id }) { item ->
-                var menu by remember { mutableStateOf(false) }
-                Column(
-                    modifier = Modifier.width(260.dp).combinedClickableRow(onClick = { resume(item) }, onLongClick = { menu = true }),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
-                        Artwork(item.backgroundUrl ?: item.posterUrl, Modifier.fillMaxSize(), item.name)
-                        Icon(
-                            Icons.Filled.PlayCircle, contentDescription = null, tint = Color.White,
-                            modifier = Modifier.align(Alignment.Center).size(40.dp),
-                        )
-                        ProgressStripe(item.progress, Modifier.align(Alignment.BottomStart))
-                    }
-                    Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(detail(item), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Resume on the TV") }, onClick = { menu = false; resume(item) })
-                        DropdownMenuItem(text = { Text("Details") }, onClick = { menu = false; details(item) })
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun detail(item: Resume): String {
-    val parts = mutableListOf<String>()
-    if (item.season != null && item.episode != null) parts += "S${item.season} E${item.episode}"
-    val minutes = (item.remainingMs / 60_000).toInt()
-    if (minutes > 0) parts += "$minutes min left"
-    return parts.joinToString(" · ")
-}
-
 /** How far along: a thin bar along the bottom of an image. */
 @Composable
 fun ProgressStripe(fraction: Double, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.4f))) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.toFloat().coerceIn(0f, 1f)).background(Accent))
+    Box(modifier.fillMaxWidth().height(4.dp).background(palette.track)) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.toFloat().coerceIn(0f, 1f)).background(palette.action))
     }
 }
 
@@ -197,18 +156,30 @@ private fun CardRow(row: Row, open: (Route) -> Unit) {
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(row.items, key = { "${it.type.raw}:${it.id}" }) { card ->
-                PosterView(card, Modifier.width(128.dp)) { open(Route.Title(card)) }
+                PosterView(card, Modifier.width(170.dp)) { open(Route.Title(card)) }
             }
         }
     }
 }
 
-/** A poster and its name. */
+/** The year and first genre: "2010 · Fantasy". */
+fun factsOf(card: Card): String = listOfNotNull(card.year, card.genres.firstOrNull()).joinToString(" · ")
+
+/** A poster on a card with its name and facts. A long press does [onLongClick] when given. */
 @Composable
-fun PosterView(card: Card, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(modifier = modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Artwork(card.posterUrl, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)), card.name)
-        Text(card.name, style = MaterialTheme.typography.bodySmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+fun PosterView(card: Card, modifier: Modifier = Modifier, facts: String? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    Column(
+        modifier = modifier.clip(RoundedCornerShape(28.dp)).background(palette.card)
+            .then(if (onLongClick != null) Modifier.combinedClickableRow(onClick, onLongClick) else Modifier.clickable(onClick = onClick))
+            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Artwork(card.posterUrl, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(21.dp)), card.name)
+        Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(card.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val line = facts ?: factsOf(card)
+            if (line.isNotEmpty()) Text(line, fontSize = 14.sp, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -223,11 +194,11 @@ fun CardGrid(
     footer: @Composable () -> Unit = {},
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(130.dp),
+        columns = GridCells.Adaptive(160.dp),
         state = state,
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = BottomBarRoom),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier.fillMaxSize(),
     ) {
         items(cards, key = { "${it.type.raw}:${it.id}" }) { card ->
@@ -271,7 +242,11 @@ fun CatalogScreen(model: AppModel, row: Row, open: (Route) -> Unit, onBack: () -
 // MARK: Search
 
 @Composable
-fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
+/**
+ * Search results, or with no search the add-ons' catalogs browsed by genre: the genre and sort pills, then series and
+ * movies. The search field is Watch's.
+ */
+fun SearchBody(model: AppModel, state: SearchState, open: (Route) -> Unit) {
     var searching by remember { mutableStateOf(false) }
     // Without a search, the catalogs are browsed: all of them, or those that can show the picked genre.
     val browsing = state.text.trim().length < 2
@@ -286,36 +261,13 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
             .onFailure { state.error = it.message }
         searching = false
     }
-    // The filters come first; the field takes focus on a tap, or on a second tap on the Search tab.
-    val focus = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
-    LaunchedEffect(state.focusAsked) {
-        if (state.focusAsked == 0) return@LaunchedEffect
-        if (state.focused) focusManager.clearFocus() else focus.requestFocus()
-    }
-    val recent by model.recentSearches.collectAsState()
     // Opening a result keeps the search for next time.
     val openResult: (Card) -> Unit = { card ->
         model.rememberSearch(state.text)
         open(Route.Title(card))
     }
     Box(Modifier.fillMaxSize()) {
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-        OutlinedTextField(
-            value = state.text, onValueChange = { state.text = it }, singleLine = true,
-            placeholder = { Text("Movies and series") },
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            trailingIcon = {
-                if (state.text.isNotEmpty()) {
-                    IconButton(onClick = { state.text = ""; focus.requestFocus() }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Clear")
-                    }
-                }
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { model.rememberSearch(state.text) }),
-            modifier = Modifier.fillMaxWidth().padding(16.dp).focusRequester(focus).onFocusChanged { state.focused = it.isFocused },
-        )
+    Column(modifier = Modifier.fillMaxSize()) {
         val results = state.results
         when {
             results != null && results.movies.isEmpty() && results.series.isEmpty() -> {
@@ -347,17 +299,17 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
                     return@Column
                 }
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(130.dp), state = state.grid,
-                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = BottomBarRoom + RECENT_ROW_ROOM),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    columns = GridCells.Adaptive(160.dp), state = state.grid,
+                    contentPadding = PaddingValues(top = 16.dp, bottom = BottomBarRoom),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     if (series.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) { Text("Series", style = MaterialTheme.typography.titleLarge) }
+                        item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Series", Modifier.padding(top = 4.dp, start = 6.dp)) }
                         items(series, key = { "s:${it.id}" }) { SearchPoster(it) { openResult(it) } }
                     }
                     if (movies.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) { Text("Movies", style = MaterialTheme.typography.titleLarge) }
+                        item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Films", Modifier.padding(top = 4.dp, start = 6.dp)) }
                         items(movies, key = { "m:${it.id}" }) { SearchPoster(it) { openResult(it) } }
                     }
                 }
@@ -365,31 +317,6 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
             searching -> Loading()
             state.error != null -> ErrorState(state.error!!) { state.text = state.text.trim() + " " }
             else -> EmptyState(Icons.Outlined.Search, "Search", "Movies and series from your add-ons.")
-        }
-    }
-    // Recent searches, as pills just above the keyboard (or at the bottom when it's down), within thumb's reach.
-    if (recent.isNotEmpty()) {
-        Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().navigationBarsPadding(),
-        ) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(recent, key = { it }) { query ->
-                    SuggestionChip(
-                        onClick = { state.text = query },
-                        label = { Text(query, maxLines = 1) },
-                        icon = { Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        modifier = Modifier.height(40.dp).animateItem(),
-                    )
-                }
-                item(key = "clear") {
-                    TextButton(onClick = model::forgetSearches) { Text("Clear") }
-                }
-            }
         }
     }
     }
@@ -408,46 +335,31 @@ private fun SearchFilters(
     pickSort: (SearchSort) -> Unit,
 ) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        item(key = "sort") {
-            SingleChoiceSegmentedButtonRow {
-                SearchSort.entries.forEachIndexed { index, option ->
-                    SegmentedButton(
-                        selected = sort == option,
-                        onClick = { pickSort(option) },
-                        shape = SegmentedButtonDefaults.itemShape(index, SearchSort.entries.size),
-                    ) { Text(option.label) }
-                }
-            }
+        items(SearchSort.entries, key = { "sort:${it.name}" }) { option ->
+            PillButton(option.label, { pickSort(option) }, tone = if (sort == option) Tone.SOLID else Tone.CARD, height = 52.dp)
         }
         if (genres.isNotEmpty()) {
+            item(key = "gap") { Spacer(Modifier.width(8.dp)) }
             item(key = "all") {
-                FilterChip(selected = genre == null, onClick = { pickGenre(null) }, label = { Text("All genres") })
+                PillButton("All genres", { pickGenre(null) }, tone = if (genre == null) Tone.SOLID else Tone.CARD, height = 52.dp)
             }
             items(genres, key = { "g:$it" }) { name ->
-                FilterChip(selected = genre == name, onClick = { pickGenre(if (genre == name) null else name) }, label = { Text(name) })
+                PillButton(name, { pickGenre(if (genre == name) null else name) }, tone = if (genre == name) Tone.SOLID else Tone.CARD, height = 52.dp)
             }
         }
     }
 }
 
-/** A result's poster with its year and IMDb score under the name. */
+/** A result's poster with its year and IMDb score. */
 @Composable
 private fun SearchPoster(card: Card, onClick: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        PosterView(card, onClick = onClick)
-        val facts = listOfNotNull(yearOf(card)?.toString(), card.rating?.let { "★ $it" }).joinToString(" · ")
-        if (facts.isNotEmpty()) {
-            Text(facts, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+    val facts = listOfNotNull(yearOf(card)?.toString(), card.rating?.let { "IMDb $it" }).joinToString(" · ")
+    PosterView(card, facts = facts, onClick = onClick)
 }
-
-/** How tall the recent-searches row is, so the results can scroll clear of it. */
-private val RECENT_ROW_ROOM = 56.dp
 
 // MARK: Library
 
@@ -460,7 +372,7 @@ private data class LibrarySections(val saved: List<Card>, val rated: List<Pair<I
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(model: AppModel, open: (Route) -> Unit) {
+fun LibraryScreen(model: AppModel, open: (Route) -> Unit, saved: Boolean) {
     val libraryVersion by model.store.libraryVersion.collectAsState()
     val ratingsVersion by model.taste.ratingsVersion.collectAsState()
     val profiles by model.taste.profiles.collectAsState()
@@ -488,13 +400,13 @@ fun LibraryScreen(model: AppModel, open: (Route) -> Unit) {
     // No top bar: when there's more than one profile, whose stars to show is a row of pills above the grid.
     Scaffold { padding ->
         Column(Modifier.padding(padding)) {
-            if (profiles.size > 1) {
+            if (profiles.size > 1 && !saved) {
                 Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("Ratings of", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Ratings of", fontSize = 15.sp, color = palette.muted)
                     profiles.forEach { profile ->
                         ProfilePill(profile, on = profile.id in picked) {
                             picked = if (profile.id in picked) picked - profile.id else picked + profile.id
@@ -505,20 +417,21 @@ fun LibraryScreen(model: AppModel, open: (Route) -> Unit) {
             val shown = sections
             when {
                 shown == null -> Loading()
-                shown.saved.isEmpty() && shown.rated.isEmpty() ->
-                    EmptyState(Icons.Outlined.BookmarkBorder, "Your library is empty", "Tap the bookmark on a title to keep it here, or rate it with stars.")
+                saved && shown.saved.isEmpty() ->
+                    EmptyState(Icons.Outlined.BookmarkBorder, "Nothing to watch yet", "Tap the bookmark on a title, or save one from For you, to keep it here.")
+                !saved && shown.rated.isEmpty() ->
+                    EmptyState(Icons.Outlined.BookmarkBorder, "Nothing rated yet", "Rate a title with stars after watching it and it shows here, best first.")
                 else -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(130.dp),
-                    contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = BottomBarRoom),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    columns = GridCells.Adaptive(160.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = BottomBarRoom),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    if (shown.saved.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "saved") { SectionTitle("To watch") }
+                    if (saved) {
                         items(shown.saved, key = { "saved:${it.id}" }) { card -> PosterView(card) { open(Route.Title(card)) } }
                     }
-                    for ((stars, cards) in shown.rated) {
+                    if (!saved) for ((stars, cards) in shown.rated) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "stars:$stars") {
                             SectionTitle("★".repeat(stars) + "☆".repeat(5 - stars), if (stars == 1) "1 star" else "$stars stars")
                         }
