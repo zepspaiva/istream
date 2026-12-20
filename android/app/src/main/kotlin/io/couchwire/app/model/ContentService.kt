@@ -88,9 +88,8 @@ class ContentService(private val store: LocalStore, private val http: OkHttpClie
     /** Every add-on catalog with "trending" in its name, first pages together. */
     suspend fun trending(): List<Card> = engine.catalogsNamed(addons(), Recommender::isTrending)
 
-    /** A title's cast, directors and writers, from its page; empty when no add-on knows it. */
-    suspend fun people(type: MediaType, id: String): List<String> =
-        engine.title(type, id, addons())?.let { (it.cast + it.director + it.writer).distinct() }.orEmpty()
+    /** A title's page as the add-ons describe it (no progress or library): null when none knows it. */
+    suspend fun titleInfo(type: MediaType, id: String): Title? = engine.title(type, id, addons())
 
     suspend fun streams(type: MediaType, videoId: String): Streams {
         val (streams, best) = engine.streams(type, videoId, addons(), preferredQuality)

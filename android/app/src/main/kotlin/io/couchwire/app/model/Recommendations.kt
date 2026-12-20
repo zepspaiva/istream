@@ -48,6 +48,8 @@ class Recommendations(
 
     private val peopleFile = File(cacheDir, "people.json")
     private var people: MutableMap<String, List<String>>? = null
+    /** About texts found on title pages, for cards whose catalog had none (this run only). */
+    private val abouts = mutableMapOf<String, String>()
 
     /** Ranks again for [forProfiles] (the people watching; [""] before any profile exists). */
     fun refresh(forProfiles: List<String>, reload: Boolean = false) {
@@ -94,17 +96,23 @@ class Recommendations(
         val known = loadPeople()
 
         fun pass() = Recommender.rank(
-            candidates = cards.map { it to it.people.ifEmpty { known[it.id].orEmpty() } },
+            candidates = cards.map { card ->
+                val about = card.description ?: abouts[card.id]
+                card.copy(description = about) to card.people.ifEmpty { known[card.id].orEmpty() }
+            },
             ratedBy = who.associateWith { profile ->
                 ratings.filter { it.profileId == profile }
-                    .map { Recommender.Rated(it.contentId, it.stars, known[it.contentId].orEmpty()) }
+                    .map { Recommender.Rated(it.contentId, it.stars, known[it.contentId].orEmpty(), it.name, it.profileId) }
             },
             excluded = excluded,
         )
 
+        // Without ratings there's nothing to back a suggestion.
+        if (ratings.isEmpty()) {
+            _picks.value = emptyList()
+            return
+        }
         _picks.value = pass()
-        // Without ratings there's nothing to match people against: the IMDb order is the answer.
-        if (ratings.isEmpty()) return
         val missing = (ratings.map { MediaType.of(it.type) to it.contentId } +
             cards.filter { it.people.isEmpty() }.map { it.type to it.id })
             .distinctBy { it.second }
@@ -113,10 +121,13 @@ class Recommendations(
         val gate = Semaphore(6)
         val found = coroutineScope {
             missing.map { (type, id) ->
-                async { gate.withPermit { id to runCatching { content.people(type, id) }.getOrDefault(emptyList()) } }
+                async { gate.withPermit { id to runCatching { content.titleInfo(type, id) }.getOrNull() } }
             }.awaitAll()
         }
-        known.putAll(found)
+        for ((id, title) in found) {
+            known[id] = title?.let { (it.cast + it.director + it.writer).distinct() }.orEmpty()
+            title?.description?.let { abouts[id] = it }
+        }
         savePeople(known)
         _picks.value = pass()
     }

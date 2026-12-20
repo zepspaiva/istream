@@ -9,17 +9,29 @@ import io.couchwire.core.model.Card
  * For each person, every name in a title they rated is worth (stars − 3): +2 for a 5-star title, +1 for 4, 0 for 3,
  * −1 for 2, −2 for 1, summed over their ratings. A candidate gets half the worth of each of its names, capped at ±3,
  * per person; the people watching together get the average of their bonuses. A title with no IMDb score counts as 5.
+ * Only titles the ratings lift (a bonus above 0) are suggested: trending alone isn't a reason.
  */
 object Recommender {
-    data class Rated(val contentId: String, val stars: Int, val people: List<String>)
+    data class Rated(
+        val contentId: String,
+        val stars: Int,
+        val people: List<String>,
+        val name: String = "",
+        val profileId: String = "",
+    )
+
+    /** One name the title shares with well-rated ones, and those titles (best first). */
+    data class Reason(val person: String, val from: List<Rated>)
 
     data class Pick(
         val card: Card,
         val score: Double,
         val imdb: Double?,
-        /** The best-liked name the title shares with rated ones, to say why it's here. */
-        val because: String?,
-    )
+        /** The best-liked names the title shares with well-rated ones, to say why it's here (at most three). */
+        val reasons: List<Reason>,
+    ) {
+        val because: String? get() = reasons.firstOrNull()?.person
+    }
 
     const val UNKNOWN_SCORE = 5.0
     const val MAX_BONUS = 3.0
@@ -48,6 +60,7 @@ object Recommender {
         excluded: Set<String>,
     ): List<Pick> {
         val worths = ratedBy.values.map(::affinity)
+        val liked = ratedBy.values.flatten().filter { it.stars >= 4 }
         return candidates
             .filter { (card, _) -> card.id !in excluded }
             .map { (card, people) ->
@@ -57,12 +70,19 @@ object Recommender {
                 }
                 val bonus = if (bonuses.isEmpty()) 0.0 else bonuses.average()
                 val imdb = card.rating?.toDoubleOrNull()
-                val because = names
+                val reasons = names
                     .map { name -> name to worths.sumOf { it[key(name)] ?: 0.0 } }
                     .filter { it.second > 0 }
-                    .maxByOrNull { it.second }?.first
-                Pick(card, (imdb ?: UNKNOWN_SCORE) + bonus, imdb, because)
+                    .sortedByDescending { it.second }
+                    .take(3)
+                    .map { (name, _) ->
+                        Reason(name, liked.filter { rated -> rated.people.any { key(it) == key(name) } }
+                            .sortedByDescending { it.stars }.distinctBy { it.contentId })
+                    }
+                bonus to Pick(card, (imdb ?: UNKNOWN_SCORE) + bonus, imdb, reasons)
             }
+            .filter { (bonus, _) -> bonus > 0 }
+            .map { it.second }
             .sortedByDescending { it.score }
     }
 
