@@ -25,11 +25,18 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Couchwire can be the tablet's home screen (Settings › Apps › Default apps › Home app): it opens when
+                 the tablet starts and when Home is pressed, for a tablet that is mainly the TV's remote. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
         <!-- Exported so the system, headphones and watches can reach the media session, as Media3 requires. -->

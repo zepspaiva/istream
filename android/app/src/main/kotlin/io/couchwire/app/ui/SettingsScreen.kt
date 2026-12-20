@@ -67,6 +67,9 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
                 SectionTitle("Backup")
                 BackupSection(model, canExport = true)
 
+                SectionTitle("This tablet")
+                HomeScreenSettings()
+
                 SectionTitle("Erase")
                 Box(Modifier.padding(horizontal = 16.dp)) {
                     OutlinedButton(
@@ -190,6 +193,37 @@ private fun TmdbKeyField(model: AppModel) {
         }
         Text(
             "Tap an actor on a title's page to see who they are and what else they were in. That comes from TMDB (themoviedb.org) with your own free key, from your account's API settings there. It stays on this tablet.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * Couchwire as the tablet's home screen, for a tablet that is mostly the remote: Android's own Home app setting, and a
+ * way out to the tablet's settings and other apps, which a home screen otherwise hides.
+ */
+@Composable
+private fun HomeScreenSettings() {
+    val context = LocalContext.current
+    val isHome = remember {
+        val home = context.packageManager.resolveActivity(
+            android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0,
+        )
+        home?.activityInfo?.packageName == context.packageName
+    }
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (isHome) "Couchwire is this tablet's home screen." else "Make Couchwire the home screen, so it opens when the tablet starts and when Home is pressed.")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilledTonalButton(onClick = {
+                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_HOME_SETTINGS)) }
+                    .onFailure { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS)) }
+            }) { Text(if (isHome) "Change home app" else "Choose home app") }
+            OutlinedButton(onClick = {
+                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS))
+            }) { Text("Tablet settings") }
+        }
+        Text(
+            "Android asks which home app to use; pick Couchwire and Always. To leave, choose the tablet's own launcher here again.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
