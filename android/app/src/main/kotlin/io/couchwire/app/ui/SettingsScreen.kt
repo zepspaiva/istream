@@ -375,6 +375,26 @@ private fun ChooseRoutines(model: AppModel, state: HouseModel.State) {
 
         Text("Your own routines", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
         NewCommand(model, state.house?.speakers.orEmpty())
+
+        Text("Spotify", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+        Text(
+            if (state.house?.music != null) "Spotify is in Home Assistant: the House tab shows what's playing, the speakers and the volume."
+            else "Add Spotify to Home Assistant (Settings › Devices & services › Add integration › Spotify; it needs Spotify Premium) and the House tab shows what's playing, the speakers and the volume.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        var jam by remember(state.jamLink) { mutableStateOf(state.jamLink.orEmpty()) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                value = jam, onValueChange = { jam = it }, singleLine = true,
+                label = { Text("Jam invite link") }, placeholder = { Text("https://spotify.link/…") },
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = { model.house.setJamLink(jam) }, enabled = jam.trim() != state.jamLink.orEmpty()) { Text("Save") }
+        }
+        Text(
+            "Start a Jam in Spotify on your phone, tap Invite › Share link, and paste it here: the House tab shows it as a QR code for guests. Clear it to hide the code.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

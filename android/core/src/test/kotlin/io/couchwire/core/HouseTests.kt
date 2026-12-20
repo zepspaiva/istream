@@ -34,7 +34,8 @@ class HouseTests {
         {"id":"sensor.kitchen_echo_temperature","device_id":"d1","device":"Kitchen Echo"},
         {"id":"notify.kitchen_echo_speak","device_id":"d1","device":"Kitchen Echo"},
         {"id":"notify.kitchen_echo_announce","device_id":"d1","device":"Kitchen Echo"},
-        {"id":"notify.bedroom_echo_speak","device_id":"d2","device":"Bedroom Echo"}
+        {"id":"notify.bedroom_echo_speak","device_id":"d2","device":"Bedroom Echo"},
+        {"id":"media_player.spotify_someone","integration":"spotify"}
     ]"""
 
     private val states = """[
@@ -45,7 +46,10 @@ class HouseTests {
         {"entity_id":"sensor.kitchen_echo_next_timer","state":"unavailable","attributes":{"device_class":"timestamp"}},
         {"entity_id":"sensor.bedroom_echo_next_reminder","state":"2026-12-20T18:30:00+00:00","attributes":{"device_class":"timestamp","label":"Bins out"}},
         {"entity_id":"sensor.kitchen_echo_temperature","state":"21.5","attributes":{"device_class":"temperature"}},
-        {"entity_id":"light.other","state":"on","attributes":{}}
+        {"entity_id":"light.other","state":"on","attributes":{}},
+        {"entity_id":"media_player.spotify_someone","state":"playing","attributes":{"media_title":"A Song","media_artist":"A Band",
+          "entity_picture":"/api/media_player_proxy/media_player.spotify_someone?token=t&cache=c","source":"Kitchen Echo",
+          "source_list":["Kitchen Echo","Everywhere"],"volume_level":0.35}}
     ]"""
 
     @Before fun start() {
@@ -57,7 +61,8 @@ class HouseTests {
                     "/api/" -> """{"message":"API running."}"""
                     "/api/template" -> entities
                     "/api/states" -> states
-                    "/api/services/button/press", "/api/services/alexa_devices/send_text_command" -> "[]"
+                    "/api/services/button/press", "/api/services/alexa_devices/send_text_command",
+                    "/api/services/media_player/select_source", "/api/services/media_player/volume_set" -> "[]"
                     else -> return MockResponse.Builder().code(404).build()
                 }
                 return MockResponse.Builder().body(body).build()
@@ -93,6 +98,20 @@ class HouseTests {
         assertEquals("/api/services/button/press", seen[0].url.encodedPath)
         assertEquals("""{"entity_id":"button.good_morning"}""", seen[0].body!!.utf8())
         assertEquals("""{"device_id":"d2","text_command":"Play some jazz"}""", seen[1].body!!.utf8())
+    }
+
+    @Test fun readsAndControlsSpotify() = runBlocking {
+        val music = ha().house().music!!
+        assertEquals("A Song", music.title)
+        assertTrue(music.isPlaying)
+        assertEquals(listOf("Kitchen Echo", "Everywhere"), music.sources)
+        assertEquals(0.35, music.volume!!, 0.001)
+        assertEquals(server.url("/api/media_player_proxy/media_player.spotify_someone?token=t&cache=c").toString(), music.artwork)
+        seen.clear()
+        ha().playOn(music, "Everywhere")
+        ha().volume(music, 1.4)
+        assertEquals("""{"entity_id":"media_player.spotify_someone","source":"Everywhere"}""", seen[0].body!!.utf8())
+        assertEquals("""{"entity_id":"media_player.spotify_someone","volume_level":1.0}""", seen[1].body!!.utf8())
     }
 
     @Test fun aWrongTokenSaysSo() = runBlocking {

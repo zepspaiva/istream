@@ -43,7 +43,30 @@ data class Scheduled(
     enum class Kind(val label: String) { ALARM("Alarm"), TIMER("Timer"), REMINDER("Reminder") }
 }
 
-data class House(val routines: List<Routine>, val schedule: List<Scheduled>, val speakers: List<Speaker>)
+/** Spotify, through Home Assistant's Spotify integration: what's playing, on which speaker, how loud. */
+data class Music(
+    val entityId: String,
+    /** "playing", "paused", "idle", "off"… */
+    val state: String,
+    val title: String?,
+    val artist: String?,
+    /** The cover: an address Home Assistant serves, made absolute. */
+    val artwork: String?,
+    /** The speaker it plays on (a Spotify Connect device), and the ones it could. */
+    val source: String?,
+    val sources: List<String>,
+    /** 0 to 1. */
+    val volume: Double?,
+) {
+    val isPlaying get() = state == "playing"
+}
+
+data class House(
+    val routines: List<Routine>,
+    val schedule: List<Scheduled>,
+    val speakers: List<Speaker>,
+    val music: Music? = null,
+)
 
 class HomeAssistantException(message: String) : IOException(message)
 
@@ -54,7 +77,28 @@ class HomeAssistant(private val http: OkHttpClient, base: HttpUrl, private val t
     suspend fun house(): House {
         val entities = alexaEntities()
         val states = states()
-        return read(entities, states)
+        return read(entities, states, api)
+    }
+
+    /** Spotify: play/pause, next, previous (Home Assistant's media_player actions without data). */
+    suspend fun media(music: Music, action: String) {
+        call("services/media_player/$action", buildJsonObject { put("entity_id", music.entityId) })
+    }
+
+    /** Moves Spotify to another speaker. */
+    suspend fun playOn(music: Music, source: String) {
+        call("services/media_player/select_source", buildJsonObject {
+            put("entity_id", music.entityId)
+            put("source", source)
+        })
+    }
+
+    /** Spotify's volume, 0 to 1. */
+    suspend fun volume(music: Music, level: Double) {
+        call("services/media_player/volume_set", buildJsonObject {
+            put("entity_id", music.entityId)
+            put("volume_level", level.coerceIn(0.0, 1.0))
+        })
     }
 
     /** Runs a routine. */
@@ -85,7 +129,10 @@ class HomeAssistant(private val http: OkHttpClient, base: HttpUrl, private val t
             ?: throw HomeAssistantException("Home Assistant's answer about the Alexa devices couldn't be read")
         return list.arr.mapNotNull { item ->
             val o = item.obj ?: return@mapNotNull null
-            AlexaEntity(string(o["id"]) ?: return@mapNotNull null, string(o["device_id"]), string(o["device"]))
+            AlexaEntity(
+                string(o["id"]) ?: return@mapNotNull null, string(o["device_id"]), string(o["device"]),
+                spotify = string(o["integration"]) == "spotify",
+            )
         }
     }
 
@@ -107,7 +154,7 @@ class HomeAssistant(private val http: OkHttpClient, base: HttpUrl, private val t
         throw HomeAssistantException(explain(e))
     }
 
-    internal data class AlexaEntity(val id: String, val deviceId: String?, val device: String?)
+    internal data class AlexaEntity(val id: String, val deviceId: String?, val device: String?, val spotify: Boolean = false)
 
     companion object {
         private val JSON = "application/json".toMediaType()
@@ -126,20 +173,27 @@ class HomeAssistant(private val http: OkHttpClient, base: HttpUrl, private val t
             return withScheme.toHttpUrlOrNull()?.newBuilder()?.encodedPath("/")?.build()
         }
 
-        // Every entity of the Alexa integration, its device's id and the name the person gave the device.
+        // Every entity of the Alexa integration, its device's id and the name the person gave the device; and Spotify's
+        // media players.
         internal const val ENTITIES_TEMPLATE = """{% set ns = namespace(items=[]) %}""" +
             """{% for e in integration_entities('alexa_devices') %}""" +
             """{% set d = device_id(e) %}""" +
             """{% set ns.items = ns.items + [{'id': e, 'device_id': d, 'device': (device_attr(d, 'name_by_user') or device_attr(d, 'name')) if d else none}] %}""" +
+            """{% endfor %}""" +
+            """{% for e in integration_entities('spotify') | select('match', 'media_player\\.') %}""" +
+            """{% set ns.items = ns.items + [{'id': e, 'integration': 'spotify'}] %}""" +
             """{% endfor %}{{ ns.items | to_json }}"""
 
         private val UNSET = setOf("unavailable", "unknown", "none", "")
 
-        internal fun read(entities: List<AlexaEntity>, states: Map<String, JsonObject>): House {
+        internal fun read(entities: List<AlexaEntity>, states: Map<String, JsonObject>, api: HttpUrl? = null): House {
+            val music = entities.filter { it.spotify }.mapNotNull { e -> states[e.id]?.let { music(e.id, it, api) } }
+                // With several Spotify accounts, the one playing.
+                .sortedBy { if (it.isPlaying) 0 else 1 }.firstOrNull()
             val routines = mutableListOf<Routine>()
             val schedule = mutableListOf<Scheduled>()
             val speakers = linkedMapOf<String, Speaker>()
-            for (entity in entities) {
+            for (entity in entities.filterNot { it.spotify }) {
                 val state = states[entity.id]
                 val attributes = state?.get("attributes").obj
                 val name = string(attributes?.get("friendly_name")) ?: entity.id.substringAfter('.')
@@ -162,6 +216,27 @@ class HomeAssistant(private val http: OkHttpClient, base: HttpUrl, private val t
                 routines = routines.distinctBy { it.entityId }.sortedBy { it.name.lowercase() },
                 schedule = schedule.sortedBy { it.at },
                 speakers = speakers.values.sortedBy { it.name.lowercase() },
+                music = music,
+            )
+        }
+
+        private fun music(id: String, state: JsonObject, api: HttpUrl?): Music {
+            val a = state["attributes"].obj
+            val picture = string(a?.get("entity_picture"))
+            return Music(
+                entityId = id,
+                state = string(state["state"]) ?: "unknown",
+                title = text(a?.get("media_title")),
+                artist = text(a?.get("media_artist")),
+                // Home Assistant gives its own proxy's path ("/api/media_player_proxy/…?token=…").
+                artwork = when {
+                    picture == null -> null
+                    picture.startsWith("/") && api != null -> api.resolve(picture)?.toString()
+                    else -> picture
+                },
+                source = text(a?.get("source")),
+                sources = a?.get("source_list").arr.mapNotNull { string(it) },
+                volume = (a?.get("volume_level") as? JsonPrimitive)?.content?.toDoubleOrNull(),
             )
         }
 

@@ -34,7 +34,15 @@ fun HouseScreen(model: AppModel, open: (Route) -> Unit) {
         Message("Your house, from Home Assistant", "Run your Alexa routines from here. Add your Home Assistant's address and a token in Settings.", open)
         return
     }
-    if (state.tiles.isEmpty()) {
+    val music = state.house?.music
+    // Spotify changes on its own (someone skips a song on their phone): read it again every 10 seconds while open.
+    LaunchedEffect(Unit) {
+        while (true) {
+            model.house.refresh()
+            kotlinx.coroutines.delay(10_000)
+        }
+    }
+    if (state.tiles.isEmpty() && music == null && state.jamLink == null) {
         Message("No routines here yet", "Choose routines for this page, make your own, and give them labels, groups and sizes, in Settings › Home Assistant.", open)
         return
     }
@@ -63,6 +71,9 @@ fun HouseScreen(model: AppModel, open: (Route) -> Unit) {
                         }
                     }
                 }
+            }
+            if (music != null || state.jamLink != null) {
+                item(key = "music", span = { GridItemSpan(maxLineSpan) }) { MusicPanel(model.house, music, state.jamLink) }
             }
             groups.forEach { (group, tiles) ->
                 if (group != null) {

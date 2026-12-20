@@ -4,6 +4,7 @@ import android.util.Log
 import io.couchwire.app.data.Settings
 import io.couchwire.core.house.HomeAssistant
 import io.couchwire.core.house.House
+import io.couchwire.core.house.Music
 import io.couchwire.core.house.Routine
 import io.couchwire.core.house.Speaker
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +43,8 @@ class HouseModel(private val scope: CoroutineScope, private val settings: Settin
         val running: Set<String> = emptySet(),
         /** The House tab's cards, in order. */
         val tiles: List<Tile> = emptyList(),
+        /** The Spotify Jam invite link, shown as a QR code. */
+        val jamLink: String? = null,
     )
 
     /**
@@ -77,7 +80,8 @@ class HouseModel(private val scope: CoroutineScope, private val settings: Settin
         val saved = settings.homeAssistant()
         val address = saved?.first?.let(HomeAssistant::address)
         client = if (address != null) HomeAssistant(http, address, saved.second) else null
-        _state.value = State(configured = client != null, address = address?.toString(), tiles = readTiles(settings.houseRoutines()))
+        _state.value = State(configured = client != null, address = address?.toString(), tiles = readTiles(settings.houseRoutines()),
+            jamLink = settings.jamLink())
     }
 
     /**
@@ -154,6 +158,39 @@ class HouseModel(private val scope: CoroutineScope, private val settings: Settin
             _state.update { it.copy(running = it.running - tile.id) }
             done(problem?.let { it.message ?: "That didn't start." })
         }
+    }
+
+    // MARK: Spotify
+
+    /** play/pause, next, previous: [action] is Home Assistant's ("media_play_pause", "media_next_track"…). */
+    fun media(action: String) = music { ha, m -> ha.media(m, action) }
+
+    fun playOn(source: String) {
+        _state.update { s -> s.copy(house = s.house?.let { h -> h.copy(music = h.music?.copy(source = source)) }) }
+        music { ha, m -> ha.playOn(m, source) }
+    }
+
+    fun volume(level: Double) {
+        _state.update { s -> s.copy(house = s.house?.let { h -> h.copy(music = h.music?.copy(volume = level)) }) }
+        music { ha, m -> ha.volume(m, level) }
+    }
+
+    /** Sends one Spotify action, then reads again (Spotify takes a moment to show the change). */
+    private fun music(action: suspend (HomeAssistant, Music) -> Unit) {
+        val ha = client ?: return
+        val music = _state.value.house?.music ?: return
+        scope.launch {
+            val problem = runCatching { action(ha, music) }.exceptionOrNull()
+            if (problem != null) _state.update { it.copy(error = problem.message) }
+            kotlinx.coroutines.delay(1_200)
+            refresh()
+        }
+    }
+
+    fun setJamLink(value: String?) {
+        val link = value?.trim()?.ifEmpty { null }
+        _state.update { it.copy(jamLink = link) }
+        scope.launch { settings.saveJamLink(link) }
     }
 
     // MARK: Setting up the cards (Settings)
