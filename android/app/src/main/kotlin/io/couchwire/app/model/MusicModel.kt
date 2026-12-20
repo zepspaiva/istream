@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The Spotify app on this tablet, for the House tab: what it plays (with the album art), play/pause/skip and the volume,
+ * The Spotify app on this tablet, for Home's Scenes: what it plays (with the album art), play/pause/skip and the volume,
  * through Android's media sessions. Wherever Spotify plays (the tablet or a Spotify Connect speaker), its session is
  * here. Needs Notification access for Couchwire, given once in Android's settings.
  */
@@ -74,7 +74,7 @@ class MusicModel(context: Context) {
 
     private fun hasAccess() = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
 
-    /** Starts following Spotify (while the House tab shows); call again after the person comes back from settings. */
+    /** Starts following Spotify (while Home shows); call again after the person comes back from settings. */
     fun start() {
         when {
             !hasSpotify -> { _state.value = State.NoSpotify; return }

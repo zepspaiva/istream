@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.couchwire.app.BuildConfig
 import io.couchwire.app.model.AppModel
 import io.couchwire.app.model.HouseModel
@@ -40,7 +41,8 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
     var confirmingErase by remember { mutableStateOf(false) }
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text("Settings") },
+            title = { Text("Settings", fontFamily = Outfit, fontWeight = androidx.compose.ui.text.font.FontWeight.Light, fontSize = 44.sp) },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = palette.ground),
         )
     }) { padding ->
         Column(
@@ -112,9 +114,9 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
 
                 SectionTitle("Erase")
                 Box(Modifier.padding(horizontal = 16.dp)) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = { confirmingErase = true },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        colors = ButtonDefaults.filledTonalButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) { Text("Erase everything") }
                 }
                 Footer("Deletes your add-ons, library, watch progress, the paired TV and your settings from this tablet, and goes back to the welcome page. Back up to a file first if you might want them again.")
@@ -140,8 +142,7 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = Accent,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp))
+    SectionLabel(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 6.dp))
 }
 
 @Composable
@@ -198,7 +199,7 @@ fun BackupSection(model: AppModel, canExport: Boolean) {
                     }
                 }) { Text("Back up to a file") }
             }
-            OutlinedButton(onClick = { opener.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) {
+            FilledTonalButton(onClick = { opener.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) {
                 Text("Restore from a file")
             }
         }
@@ -220,7 +221,7 @@ private fun TmdbKeyField(model: AppModel) {
         if (saved != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("TMDB key saved (…${saved!!.takeLast(4)})", modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { model.setTmdbKey(null) }) { Text("Remove") }
+                FilledTonalButton(onClick = { model.setTmdbKey(null) }) { Text("Remove") }
             }
         } else {
             OutlinedTextField(
@@ -258,7 +259,7 @@ private fun HomeScreenSettings() {
                 runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_HOME_SETTINGS)) }
                     .onFailure { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS)) }
             }) { Text(if (isHome) "Change home app" else "Choose home app") }
-            OutlinedButton(onClick = {
+            FilledTonalButton(onClick = {
                 context.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS))
             }) { Text("Tablet settings") }
         }
@@ -270,7 +271,7 @@ private fun HomeScreenSettings() {
 }
 
 /**
- * The person's Home Assistant, for the House tab: its address and a long-lived token, typed here, checked, and kept on
+ * The person's Home Assistant, for Home's Scenes: its address and a long-lived token, typed here, checked, and kept on
  * this tablet only. Edit shows them again, the token hidden until the eye is tapped.
  */
 @Composable
@@ -295,7 +296,7 @@ private fun HomeAssistantSettings(model: AppModel) {
                         editing = true
                     }
                 }) { Text("Edit") }
-                OutlinedButton(onClick = { model.house.disconnect() }) { Text("Disconnect") }
+                FilledTonalButton(onClick = { model.house.disconnect() }) { Text("Disconnect") }
             }
         } else {
             OutlinedTextField(
@@ -341,14 +342,14 @@ private fun HomeAssistantSettings(model: AppModel) {
         }
         if (state.configured && !editing) ChooseRoutines(model, state)
         Text(
-            "The House tab runs the Alexa routines you add here and your own Alexa commands, through Home Assistant's Alexa Devices integration. Make a token in Home Assistant under your profile › Security › Long-lived access tokens. It stays on this tablet; Edit shows it again (Settings needs the PIN when the tablet is locked).",
+            "Home's Scenes run the Alexa routines you add here and your own Alexa commands, through Home Assistant's Alexa Devices integration. Make a token in Home Assistant under your profile › Security › Long-lived access tokens. It stays on this tablet; Edit shows it again (Settings needs the PIN when the tablet is locked).",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
 /**
- * The House tab's cards: each with a label, a group, a size and its place; Home Assistant's routines to add; and the
+ * Home's scenes: each with a label, a group, a size and its place; Home Assistant's routines to add; and the
  * person's own routines, which tell an Echo something in words.
  */
 @Composable
@@ -358,7 +359,7 @@ private fun ChooseRoutines(model: AppModel, state: HouseModel.State) {
     val tiles = state.tiles
     val known = all.orEmpty().map { it.entityId }.toSet()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
-        Text("On the House tab", style = MaterialTheme.typography.titleMedium)
+        Text("In Home's Scenes", style = MaterialTheme.typography.titleMedium)
         if (tiles.isEmpty()) Text("Nothing yet: add routines below.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         val groups = tiles.mapNotNull { it.group?.trim()?.ifEmpty { null } }.distinct()
         tiles.forEachIndexed { index, tile ->
@@ -378,7 +379,7 @@ private fun ChooseRoutines(model: AppModel, state: HouseModel.State) {
             all == null && state.error != null -> Text(state.error, color = MaterialTheme.colorScheme.error)
             all == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
             all.isEmpty() -> Text("Home Assistant has no Alexa routines.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            rest.isEmpty() -> Text("All of them are on the House tab.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            rest.isEmpty() -> Text("All of them are in Home's Scenes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         rest.forEach { routine ->
             key(routine.entityId) {
@@ -395,14 +396,14 @@ private fun ChooseRoutines(model: AppModel, state: HouseModel.State) {
     }
 }
 
-/** One card on the House tab, in Settings: label, group, size, and for a command of the person's own, the words. */
+/** One card in Home's Scenes, in Settings: label, group, size, and for a command of the person's own, the words. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TileEditor(model: AppModel, tile: HouseModel.Tile, groups: List<String>, missing: Boolean, canUp: Boolean, canDown: Boolean) {
     var label by remember { mutableStateOf(tile.label.orEmpty()) }
     var group by remember { mutableStateOf(tile.group.orEmpty()) }
     var command by remember { mutableStateOf(tile.command.orEmpty()) }
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(shape = RoundedCornerShape(30.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -424,7 +425,7 @@ private fun TileEditor(model: AppModel, tile: HouseModel.Tile, groups: List<Stri
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move down")
                 }
                 IconButton(onClick = { model.house.remove(tile.id) }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Take off the House tab")
+                    Icon(Icons.Filled.Close, contentDescription = "Take out of Home's Scenes")
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -510,12 +511,12 @@ private fun NewCommand(model: AppModel, speakers: List<Speaker>) {
         Button(
             onClick = { model.house.addCommand(label, speaker, command); label = ""; command = "" },
             enabled = command.isNotBlank(),
-        ) { Text("Add to the House tab") }
+        ) { Text("Add to Home's Scenes") }
     }
 }
 
 /**
- * Spotify: sign in with the person's own developer app (to see and pick its speakers on the House tab), and a Jam link
+ * Spotify: sign in with the person's own developer app (to see and pick its speakers in Home's Scenes), and a Jam link
  * to show as a QR code.
  */
 @Composable
@@ -525,7 +526,7 @@ private fun SpotifySettings(model: AppModel) {
     val context = LocalContext.current
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "The House tab shows what the Spotify app on this tablet plays, with its controls and volume. To see which speaker it plays on and move it to another, sign in here with your Spotify developer app.",
+            "Home's Scenes shows what the Spotify app on this tablet plays, with its controls and volume. To see which speaker it plays on and move it to another, sign in here with your Spotify developer app.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         var clientId by remember(account.clientId) { mutableStateOf(account.clientId.orEmpty()) }
@@ -539,7 +540,7 @@ private fun SpotifySettings(model: AppModel) {
         if (account.clientId != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(if (account.signedIn) "Signed in to Spotify." else "Not signed in.", modifier = Modifier.weight(1f))
-                if (account.signedIn) OutlinedButton(onClick = model.spotify::signOut) { Text("Sign out") }
+                if (account.signedIn) FilledTonalButton(onClick = model.spotify::signOut) { Text("Sign out") }
                 else Button(onClick = { model.spotify.signIn(context) }) { Text("Sign in to Spotify") }
             }
         }
@@ -559,7 +560,7 @@ private fun SpotifySettings(model: AppModel) {
             Button(onClick = { model.house.setJamLink(jam) }, enabled = jam.trim() != state.jamLink.orEmpty()) { Text("Save") }
         }
         Text(
-            "Start a Jam in Spotify on your phone, tap Invite › Share link, and paste it here: the House tab shows it as a QR code for guests. Clear it to hide the code.",
+            "Start a Jam in Spotify on your phone, tap Invite › Share link, and paste it here: Home shows it as a QR code for guests. Clear it to hide the code.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

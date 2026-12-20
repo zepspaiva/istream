@@ -32,24 +32,41 @@ Logs: `adb logcat -s Couchwire`. Build errors: copy them from Android Studio's B
 Keep `~/.android/debug.keystore` on the Mac: builds are signed with it, and a build signed with another key can't
 install over the old one (uninstalling deletes the app's data).
 
-## House
+## The wall tablet
 
-The House tab shows the cards set up in Settings › Home Assistant: Alexa routines from the person's own Home Assistant
-(its Alexa Devices integration, `core/.../house/HomeAssistant.kt`) and their own routines that send an Echo a text
-command, each with a label, a group and a size (full width or a third). One tap runs one. Settings › Home Assistant takes
-the address (`http://192.168.1.35:8123`) and a long-lived access token (Home Assistant › your profile › Security); both
-stay in the app's private storage and are never in git.
+Built for a tablet on the living room wall (plan: https://claude.ai/artifact/8qKeh2a1CYwJ1uXMM9wag5, look:
+https://claude.ai/artifact/6sKjLWwHUT7Cze5XYg3cAB). The rail on the left has Home, Watch and Remote, Back on a page, and
+Settings.
+
+- **Home**: the clock with the Echos' alarms, timers and reminders; Scenes (Alexa routines and own commands from
+  Settings › Home Assistant, with groups and sizes; the last one run is terracotta); Continue watching; the Music card
+  (the tablet's Spotify; the speaker line and ⋯ open speakers, Open Spotify and the Jam QR); the TV card.
+- **Watch**: search, who's watching, Tonight's pick, and the shelves For you, Continue, Library, To watch, Browse.
+- **Remote**: what the TV plays (audio, subtitles, the place in it, ±10 s, stop), the volume, power and the TV's inputs.
+- **Resting screen**: after 2 minutes without a touch (Settings › Resting screen), both clocks (the second one is a city
+  picked in Settings, Salvador by default), the Echo chips, the music strip, and the weather and the next three events
+  in a frame. A touch wakes it to Home; its pause button works without waking. It dims the screen in the evening.
+- **Day and evening colours**: Settings › Appearance. Auto follows sunset and sunrise from the weather's city.
+- **Weather**: Open-Meteo (`core/.../wall/Weather.kt`), no key: type the city in Settings › Weather. Free for
+  non-commercial use; the data is CC BY 4.0, credited in Settings.
+- **Calendars**: Google Calendar's secret address in iCal format, pasted in Settings › Calendars (several, each with a
+  show switch). The addresses stay in the app's private storage: never logged, never in git or the backup file. Read
+  with ical4j (`core/.../wall/Calendar.kt`).
+- Home Assistant: Settings › Home Assistant takes the address (`http://192.168.1.35:8123`) and a long-lived access token
+  (Home Assistant › your profile › Security); both stay in the app's private storage and are never in git.
+- Fonts: Outfit and Inter, bundled in `app/src/main/res/font` (SIL Open Font License; the licences are in
+  `app/src/main/assets/licences`).
 
 ## Checks
 
-- `./gradlew :core:test` runs the add-on engine's tests on any JVM (no device).
+- `./gradlew :core:test` runs the add-on engine's, weather, calendar and second clock tests on any JVM (no device).
 - `./gradlew :app:assembleDebug :app:lintDebug` builds the app and lints it.
 
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `core/` | Plain Kotlin, no Android: the add-on engine (Stremio's protocol), stream picking, subtitles, the TV's messages, Wake-on-LAN, the backup format |
+| `core/` | Plain Kotlin, no Android: the add-on engine (Stremio's protocol), stream picking, subtitles, the TV's messages, Wake-on-LAN, the backup format, the weather and calendar readers |
 | `app/` | The Android app (`com.zeeh.couchwire`): screens, storage, the TV connection's lifecycle |
 | `gradle/libs.versions.toml` | Every library and plugin version |
 

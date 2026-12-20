@@ -70,14 +70,14 @@ fun FindTvScreen(model: AppModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(modifier = Modifier.widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(Icons.Outlined.Tv, contentDescription = null, tint = Accent, modifier = Modifier.size(48.dp))
+            Icon(Icons.Outlined.Tv, contentDescription = null, tint = palette.actionText, modifier = Modifier.size(48.dp))
             Text("Your TV", style = MaterialTheme.typography.headlineMedium)
             Text(
                 "Pick your LG TV. The first time, the TV asks to allow this tablet: say yes with its remote.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            Text("On this network", style = MaterialTheme.typography.titleSmall, color = Accent)
+            Text("On this network", style = MaterialTheme.typography.titleSmall, color = palette.actionText)
             if (!allowed) {
                 Text(
                     "Couchwire needs to see devices on your network to find the TV. You can still type its address.",
@@ -92,7 +92,7 @@ fun FindTvScreen(model: AppModel) {
             }
             for (tv in found) TvRow(tv) { model.useTv(tv.ip, tv.name) }
 
-            Text("Or its address", style = MaterialTheme.typography.titleSmall, color = Accent)
+            Text("Or its address", style = MaterialTheme.typography.titleSmall, color = palette.actionText)
             OutlinedTextField(
                 value = address,
                 onValueChange = { address = it },

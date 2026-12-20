@@ -45,7 +45,7 @@ fun WelcomeScreen(model: AppModel) {
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Outlined.Chair, contentDescription = null, tint = Accent, modifier = Modifier.size(48.dp))
+                Icon(Icons.Outlined.Chair, contentDescription = null, tint = palette.actionText, modifier = Modifier.size(48.dp))
                 Text("Welcome to Couchwire", style = MaterialTheme.typography.headlineLarge)
                 Text("Your tablet, instead of the TV remote.", style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -71,7 +71,7 @@ fun WelcomeScreen(model: AppModel) {
 @Composable
 private fun WelcomePoint(icon: ImageVector, title: String, text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Icon(icon, contentDescription = null, tint = Accent, modifier = Modifier.size(32.dp))
+        Icon(icon, contentDescription = null, tint = palette.actionText, modifier = Modifier.size(32.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -135,7 +135,7 @@ fun AddAddon(model: AppModel, onAdded: () -> Unit = {}) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Add by its address", style = MaterialTheme.typography.titleSmall, color = Accent)
+        Text("Add by its address", style = MaterialTheme.typography.titleSmall, color = palette.actionText)
         OutlinedTextField(
             value = address, onValueChange = { address = it }, singleLine = true,
             placeholder = { Text("https://…/manifest.json") },

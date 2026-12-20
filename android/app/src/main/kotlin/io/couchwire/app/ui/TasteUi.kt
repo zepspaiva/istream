@@ -180,7 +180,7 @@ fun RatingPromptCard(model: AppModel, modifier: Modifier = Modifier) {
     val prompt by model.askRating.collectAsState()
     val p = prompt ?: return
     FloatingSurface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(30.dp),
         modifier = modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

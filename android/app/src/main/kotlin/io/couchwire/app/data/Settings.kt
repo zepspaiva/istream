@@ -100,11 +100,11 @@ class Settings(private val context: Context) {
         }
     }
 
-    /** The routines on the House tab, in order, as JSON ([HouseModel.Chosen]). */
+    /** The scenes on Home, in order, as JSON ([HouseModel.Chosen]). */
     suspend fun houseRoutines(): String? = context.settingsStore.data.first()[Key.houseRoutines]
     suspend fun saveHouseRoutines(json: String) = context.settingsStore.edit { it[Key.houseRoutines] = json }
 
-    /** The Spotify Jam invite link pasted by the person, shown as a QR code on the House tab. */
+    /** The Spotify Jam invite link pasted by the person, shown as a QR code from Home's Music card. */
     suspend fun jamLink(): String? = context.settingsStore.data.first()[Key.jamLink]
     suspend fun saveJamLink(value: String?) = context.settingsStore.edit {
         if (value.isNullOrBlank()) it.remove(Key.jamLink) else it[Key.jamLink] = value.trim()

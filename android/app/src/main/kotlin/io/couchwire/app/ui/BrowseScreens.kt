@@ -70,7 +70,7 @@ class SearchState {
     /** Only results in this genre (null: all). */
     var genre by mutableStateOf<String?>(null)
     var sort by mutableStateOf(SearchSort.IMDB)
-    /** Bumped by a second tap on the Search tab: the field takes focus (keyboard up), or gives it up (keyboard down). */
+    /** Bumped by a second tap on Watch in the rail: the field takes focus (keyboard up), or gives it up (keyboard down). */
     var focusAsked by mutableIntStateOf(0)
     var focused by mutableStateOf(false)
     var results by mutableStateOf<SearchResults?>(null)
@@ -469,7 +469,7 @@ fun ErrorState(message: String, retry: () -> Unit) {
             Icon(Icons.Outlined.CloudOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
             Text("Couldn't load", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(onClick = retry) { Text("Try again") }
+            FilledTonalButton(onClick = retry) { Text("Try again") }
         }
     }
 }

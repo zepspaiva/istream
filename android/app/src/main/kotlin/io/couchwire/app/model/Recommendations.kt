@@ -32,7 +32,7 @@ import java.io.File
 data class TitleFacts(val people: List<String> = emptyList(), val genres: List<String> = emptyList())
 
 /**
- * The For you tab: the add-ons' trending titles ranked for the people watching (see [Recommender]), less what they
+ * Watch's For you shelf and Tonight's pick: the add-ons' trending titles ranked for the people watching (see [Recommender]), less what they
  * rated or dismissed. The trending lists are kept for a few hours; each title's people and genres are kept on disk,
  * since they don't change.
  */

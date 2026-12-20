@@ -23,7 +23,7 @@ import okhttp3.OkHttpClient
 import java.util.UUID
 
 /**
- * The House tab: the person's Home Assistant (address and token from Settings) and the cards they set up in Settings,
+ * Home's Scenes: the person's Home Assistant (address and token from Settings) and the cards they set up in Settings,
  * in their order: Alexa routines from Home Assistant, and their own routines that send Alexa a text command. Each card
  * has their label, a group and a size. One tap runs one.
  */
@@ -40,7 +40,7 @@ class HouseModel(private val scope: CoroutineScope, private val settings: Settin
         val error: String? = null,
         /** Cards being run now (ids). */
         val running: Set<String> = emptySet(),
-        /** The House tab's cards, in order. */
+        /** Home's scenes, in order. */
         val tiles: List<Tile> = emptyList(),
         /** The Spotify Jam invite link, shown as a QR code. */
         val jamLink: String? = null,
@@ -49,7 +49,7 @@ class HouseModel(private val scope: CoroutineScope, private val settings: Settin
     )
 
     /**
-     * A card on the House tab: an Alexa routine from Home Assistant ([entityId]), or the person's own routine that tells
+     * A card in Home's Scenes: an Alexa routine from Home Assistant ([entityId]), or the person's own routine that tells
      * an Echo [command] in words.
      */
     data class Tile(
@@ -171,7 +171,7 @@ class HouseModel(private val scope: CoroutineScope, private val settings: Settin
 
     // MARK: Setting up the cards (Settings)
 
-    /** Puts a Home Assistant routine on the House tab (at the end), or takes it off. */
+    /** Puts a Home Assistant routine in Home's Scenes (at the end), or takes it off. */
     fun toggle(routine: Routine) = edit { list ->
         if (list.any { it.entityId == routine.entityId }) list.filterNot { it.entityId == routine.entityId }
         else list + Tile(id = routine.entityId, name = routine.name, entityId = routine.entityId)
@@ -189,7 +189,7 @@ class HouseModel(private val scope: CoroutineScope, private val settings: Settin
 
     fun remove(id: String) = edit { list -> list.filterNot { it.id == id } }
 
-    /** Moves a card up (-1) or down (+1) the House tab. */
+    /** Moves a card up (-1) or down (+1) Home. */
     fun move(id: String, by: Int) = edit { list ->
         val from = list.indexOfFirst { it.id == id }
         val to = from + by

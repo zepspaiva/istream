@@ -133,15 +133,15 @@ fun TitleScreen(model: AppModel, card: Card, open: (Route) -> Unit, onBack: () -
                 ) {
                     Text(facts(card, t), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(onClick = ::playMain, enabled = t != null, modifier = Modifier.weight(1f).height(48.dp)) {
+                        Button(onClick = ::playMain, enabled = t != null, modifier = Modifier.weight(1f).height(56.dp)) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
                             Text(playLabel(t))
                         }
-                        FilledTonalIconButton(onClick = ::chooseSourceMain, enabled = t != null, modifier = Modifier.size(48.dp)) {
+                        FilledTonalIconButton(onClick = ::chooseSourceMain, enabled = t != null, modifier = Modifier.size(56.dp)) {
                             Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Choose source")
                         }
-                        FilledTonalIconButton(onClick = ::toggleLibrary, enabled = t != null, modifier = Modifier.size(48.dp)) {
+                        FilledTonalIconButton(onClick = ::toggleLibrary, enabled = t != null, modifier = Modifier.size(56.dp)) {
                             Icon(
                                 if (inLibrary) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                                 contentDescription = if (inLibrary) "Remove from library" else "Add to library",
@@ -253,7 +253,7 @@ private fun SeasonPicker(seasons: List<Int>, selected: Int, onSelect: (Int) -> U
     }
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { open = true }) { Text(name(selected)) }
+        FilledTonalButton(onClick = { open = true }) { Text(name(selected)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             seasons.forEach { number ->
                 DropdownMenuItem(text = { Text(name(number)) }, onClick = { open = false; onSelect(number) })
@@ -268,7 +268,7 @@ private val airDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 @Composable
 fun EpisodeRow(video: Video, modifier: Modifier = Modifier) {
     Row(modifier = modifier.fillMaxWidth().alpha(if (video.hasAired) 1f else 0.5f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.width(144.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
+        Box(Modifier.width(144.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(18.dp))) {
             Artwork(video.thumbnailUrl, Modifier.fillMaxSize())
             if (video.progress > 0.02 && !video.watched) ProgressStripe(video.progress, Modifier.align(Alignment.BottomStart))
         }
@@ -351,13 +351,13 @@ fun StreamRow(stream: StreamOption, best: Boolean, modifier: Modifier = Modifier
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             stream.quality?.let {
-                Surface(color = Accent.copy(alpha = 0.18f), shape = RoundedCornerShape(50)) {
+                Surface(color = palette.actionText.copy(alpha = 0.18f), shape = RoundedCornerShape(50)) {
                     Text(it, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                 }
             }
             stream.hdr?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (best) Text("Best", style = MaterialTheme.typography.labelMedium, color = Accent, fontWeight = FontWeight.SemiBold)
+            if (best) Text("Best", style = MaterialTheme.typography.labelMedium, color = palette.actionText, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
             stream.size?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }

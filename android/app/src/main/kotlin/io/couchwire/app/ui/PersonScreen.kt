@@ -106,7 +106,7 @@ fun PersonScreen(model: AppModel, route: Route.Person, open: (Route) -> Unit, on
 @Composable
 private fun Header(person: Person, error: String?) {
     Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        Artwork(person.photoUrl, Modifier.width(160.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)), person.name)
+        Artwork(person.photoUrl, Modifier.width(160.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(22.dp)), person.name)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(person.name, style = MaterialTheme.typography.headlineMedium)
             val facts = listOfNotNull(
@@ -128,7 +128,7 @@ private fun Header(person: Person, error: String?) {
 @Composable
 private fun CreditPoster(credit: Credit, opening: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(modifier = modifier.clickableRow(onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(21.dp))) {
             Artwork(credit.posterUrl, Modifier.fillMaxSize(), credit.title)
             if (opening) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp))
         }

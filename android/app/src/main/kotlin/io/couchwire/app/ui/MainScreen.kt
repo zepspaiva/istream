@@ -89,7 +89,7 @@ fun MainScreen(model: AppModel) {
         if ((route == Route.Settings || route == Route.Addons) && activity != null) whenUnlocked(activity) { stack.add(route) } else stack.add(route)
     }
     val back: () -> Unit = { stack.removeLastOrNull() }
-    // From the TV page's card: the title's page, on top of the open tab (once, if it's already there).
+    // From Remote's card: the title's page, on top of the open tab (once, if it's already there).
     val openTitle: (Card) -> Unit = { card ->
         val top = stack.lastOrNull()
         if (!(top is Route.Title && top.card.id == card.id)) stack.add(Route.Title(card))
@@ -286,10 +286,10 @@ private fun SendingPopup(state: Playback.State, tvName: String?, tuck: () -> Uni
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Outlined.Tv, contentDescription = null, modifier = Modifier.size(18.dp), tint = Accent)
+                    Icon(Icons.Outlined.Tv, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.actionText)
                     Text(
                         if (failed) "Couldn't play on ${tvName ?: "the TV"}" else "Playing on ${tvName ?: "the TV"}",
-                        style = MaterialTheme.typography.labelLarge, color = Accent,
+                        style = MaterialTheme.typography.labelLarge, color = palette.actionText,
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

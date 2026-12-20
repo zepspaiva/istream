@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
         openFrom(intent)
     }
 
-    /** A tap on the notification opens the TV page, with what's playing. */
+    /** A tap on the notification opens Remote, with what's playing. */
     private fun openFrom(intent: Intent?) {
         // Back from signing in to Spotify.
         intent?.data?.takeIf { it.scheme == "couchwire-spotify" }?.let {

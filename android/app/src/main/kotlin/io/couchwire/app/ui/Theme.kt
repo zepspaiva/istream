@@ -122,10 +122,6 @@ val LocalPalette = staticCompositionLocalOf { DayPalette }
 val palette: Palette
     @Composable @ReadOnlyComposable get() = LocalPalette.current
 
-/** Terracotta as text or an icon. Kept for the screens not yet moved to [palette]. */
-val Accent: Color
-    @Composable @ReadOnlyComposable get() = LocalPalette.current.actionText
-
 private fun outfit(weight: Int) = Font(
     R.font.outfit, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
 )
