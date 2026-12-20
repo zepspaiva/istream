@@ -128,7 +128,8 @@ fun TitleScreen(model: AppModel, card: Card, open: (Route) -> Unit, onBack: () -
             item { Header(card, t) }
             item {
                 Column(
-                    modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth().padding(horizontal = 16.dp),
+                    // Room between the image and the facts line under it.
+                    modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth().padding(start = 16.dp, top = 18.dp, end = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text(facts(card, t), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
