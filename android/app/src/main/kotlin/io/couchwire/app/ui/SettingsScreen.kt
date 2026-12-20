@@ -69,6 +69,13 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
 
                 SectionTitle("This tablet")
                 HomeScreenSettings()
+                val overLock by model.overLockScreen.collectAsState()
+                ListItem(
+                    headlineContent = { Text("Show over the lock screen") },
+                    supportingContent = { Text("Couchwire works without unlocking; the rest of the tablet, and these settings, still need the PIN. After a restart the PIN is needed once.") },
+                    trailingContent = { Switch(checked = overLock, onCheckedChange = null) },
+                    modifier = Modifier.selectable(overLock, role = Role.Switch) { model.setOverLockScreen(!overLock) },
+                )
 
                 SectionTitle("Erase")
                 Box(Modifier.padding(horizontal = 16.dp)) {

@@ -1,5 +1,7 @@
 package io.couchwire.app.ui
 
+import android.app.Activity
+import android.app.KeyguardManager
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
@@ -16,6 +18,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.platform.LocalView
 import io.couchwire.app.model.AppModel
 import io.couchwire.core.model.Resume
@@ -38,7 +41,12 @@ fun MainScreen(model: AppModel) {
     val home = remember { HomeState() }
     val search = remember { SearchState() }
     val stack: SnapshotStateList<Route> = stacks.getValue(current)
-    val open: (Route) -> Unit = { stack.add(it) }
+    val activity = LocalActivity.current
+    val open: (Route) -> Unit = { route ->
+        // Settings and add-ons hold add-on addresses (which can carry keys) and "erase everything": over the lock screen,
+        // they ask for the PIN first.
+        if ((route == Route.Settings || route == Route.Addons) && activity != null) whenUnlocked(activity) { stack.add(route) } else stack.add(route)
+    }
     val back: () -> Unit = { stack.removeLastOrNull() }
 
     val view = LocalView.current
@@ -139,3 +147,15 @@ fun MainScreen(model: AppModel) {
     if (nowPlaying) NowPlayingSheet(model) { model.showNowPlaying.value = false }
 }
 
+
+/** Runs [then] at once when the tablet is unlocked; otherwise after the person unlocks it (PIN), never if they don't. */
+private fun whenUnlocked(activity: Activity, then: () -> Unit) {
+    val keyguard = activity.getSystemService(KeyguardManager::class.java)
+    if (keyguard == null || !keyguard.isKeyguardLocked) {
+        then()
+        return
+    }
+    keyguard.requestDismissKeyguard(activity, object : KeyguardManager.KeyguardDismissCallback() {
+        override fun onDismissSucceeded() = then()
+    })
+}

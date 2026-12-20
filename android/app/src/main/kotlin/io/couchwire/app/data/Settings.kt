@@ -1,6 +1,7 @@
 package io.couchwire.app.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -20,6 +21,7 @@ class Settings(private val context: Context) {
         val quality = stringPreferencesKey("preferredQuality")
         val tmdbKey = stringPreferencesKey("tmdbKey")
         val watching = stringPreferencesKey("watching")
+        val overLockScreen = booleanPreferencesKey("overLockScreen")
     }
 
     suspend fun tv(): Tv {
@@ -62,6 +64,10 @@ class Settings(private val context: Context) {
     suspend fun watching(): Set<String> =
         context.settingsStore.data.first()[Key.watching]?.split(",")?.filter { it.isNotBlank() }?.toSet().orEmpty()
     suspend fun saveWatching(ids: Set<String>) = context.settingsStore.edit { it[Key.watching] = ids.joinToString(",") }
+
+    /** Couchwire on top of the lock screen (everything else still needs the PIN). On unless turned off. */
+    suspend fun overLockScreen(): Boolean = context.settingsStore.data.first()[Key.overLockScreen] ?: true
+    suspend fun saveOverLockScreen(value: Boolean) = context.settingsStore.edit { it[Key.overLockScreen] = value }
 
     suspend fun eraseAll() = context.settingsStore.edit { it.clear() }
 }

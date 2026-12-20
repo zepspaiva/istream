@@ -71,6 +71,7 @@ class AppModel(context: Context) {
             _tvName.value = saved.name
             _quality.value = settings.quality()
             _tmdbKey.value = settings.tmdbKey()
+            _overLockScreen.value = settings.overLockScreen()
             taste.load()
             val known = taste.profiles.value.map { it.id }.toSet()
             _watching.value = settings.watching().filter { it in known }.toSet()
@@ -216,6 +217,15 @@ class AppModel(context: Context) {
         }
     }
 
+    private val _overLockScreen = MutableStateFlow(true)
+    /** Couchwire shows on top of the lock screen; the rest of the tablet keeps its PIN. */
+    val overLockScreen: StateFlow<Boolean> = _overLockScreen.asStateFlow()
+
+    fun setOverLockScreen(value: Boolean) {
+        _overLockScreen.value = value
+        scope.launch { settings.saveOverLockScreen(value) }
+    }
+
     private val _tmdbKey = MutableStateFlow<String?>(null)
     /** The person's own TMDB key, for cast pages. */
     val tmdbKey: StateFlow<String?> = _tmdbKey.asStateFlow()
@@ -251,6 +261,7 @@ class AppModel(context: Context) {
             taste.eraseAll()
             _watching.value = emptySet()
             applyWho()
+            setOverLockScreen(true)
             settings.eraseAll()
             content.forgetAll()
             setQuality("auto")
