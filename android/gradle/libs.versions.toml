@@ -16,6 +16,8 @@ room = "2.8.5"
 coil = "3.7.0"
 media3 = "1.11.1"
 zxing = "3.6.0"
+# iCalendar reader for the calendar on the resting screen (repeats, time zones); maintained, BSD licence.
+ical4j = "4.5.1"
 
 [libraries]
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -42,6 +44,7 @@ coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" 
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 androidx-media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
+ical4j = { module = "org.mnode.ical4j:ical4j", version.ref = "ical4j" }
 
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 

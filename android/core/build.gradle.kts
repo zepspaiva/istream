@@ -18,6 +18,13 @@ dependencies {
     api(libs.coroutines.core)
     api(libs.serialization.json)
     api(libs.okhttp)
+    // Its query language (Groovy, jparsec) and the Caffeine cache aren't needed: the app reads calendars only.
+    implementation(libs.ical4j) {
+        exclude(group = "org.apache.groovy")
+        exclude(group = "org.codehaus.groovy")
+        exclude(group = "org.jparsec")
+        exclude(group = "com.github.ben-manes.caffeine")
+    }
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
