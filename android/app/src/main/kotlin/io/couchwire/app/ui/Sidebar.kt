@@ -203,13 +203,12 @@ private fun clockShort(seconds: Double): String {
 }
 
 /**
- * The left column, top to bottom: settings and add-ons, who's watching, what's playing, then the tabs. On a title's
- * page only what's playing stays. Scrolls when the screen is too short for all of it.
+ * The left column, top to bottom: settings and add-ons, who's watching, what's playing, then the tabs, on every
+ * screen. Scrolls when the screen is too short for all of it.
  */
 @Composable
 fun Sidebar(
     model: AppModel,
-    showNavigation: Boolean,
     open: (Route) -> Unit,
     goToTv: () -> Unit,
     tabs: @Composable () -> Unit,
@@ -219,15 +218,9 @@ fun Sidebar(
         modifier.fillMaxHeight().verticalScroll(rememberScrollState()).systemBarsPadding().padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        AnimatedVisibility(showNavigation, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                ActionsPanel(open)
-                ProfilesPanel(model)
-            }
-        }
+        ActionsPanel(open)
+        ProfilesPanel(model)
         NowPlayingPanel(model, goToTv)
-        AnimatedVisibility(showNavigation, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            tabs()
-        }
+        tabs()
     }
 }

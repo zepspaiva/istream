@@ -119,6 +119,37 @@ class AddonEngine(private val client: OkHttpClient = defaultClient()) {
         return catalog(addon, catalog, skip = skip)
     }
 
+    /** The genres the add-ons' catalogs can be browsed by, in the order they first appear. */
+    fun browsableGenres(addons: List<InstalledAddon>): List<String> =
+        addons.flatMap { addon ->
+            addon.manifest.catalogs.filter { it.supports("genre") && it.required.all { r -> r == "genre" } }.flatMap { it.genres }
+        }.distinctBy { it.lowercase() }
+
+    /**
+     * Browsing without a search: the first page of every catalog that needs nothing extra (at most [limit]), or, for a
+     * [genre], of every catalog that can be browsed by it. Each title once.
+     */
+    suspend fun browse(addons: List<InstalledAddon>, genre: String?, limit: Int = 16): SearchResults {
+        val picks = addons.flatMap { addon ->
+            addon.manifest.catalogs.filter { catalog ->
+                if (genre == null) catalog.required.isEmpty()
+                else catalog.supports("genre") && catalog.required.all { it == "genre" } &&
+                    catalog.genres.any { it.equals(genre, ignoreCase = true) }
+            }.map { addon to it }
+        }.take(limit)
+        val batches = coroutineScope {
+            picks.map { (addon, catalog) ->
+                async {
+                    val name = catalog.genres.firstOrNull { it.equals(genre, ignoreCase = true) }
+                    runCatching { catalog(addon, catalog, genre = name) }.getOrDefault(emptyList())
+                }
+            }.awaitAll().flatten()
+        }
+        val seen = mutableSetOf<String>()
+        val items = batches.filter { seen.add("${it.type.raw}:${it.id}") }
+        return SearchResults(items.filter { it.type == MediaType.MOVIE }, items.filter { it.type == MediaType.SERIES })
+    }
+
     /** Every catalog that searches, together; each title once. */
     suspend fun search(term: String, addons: List<InstalledAddon>): SearchResults {
         val searchable = addons.flatMap { addon ->

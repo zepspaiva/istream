@@ -78,6 +78,11 @@ class ContentService(private val store: LocalStore, private val http: OkHttpClie
 
     suspend fun search(text: String): SearchResults = engine.search(text, addons())
 
+    /** What the add-ons' catalogs show without a search, for a genre or all of them. */
+    suspend fun browse(genre: String?): SearchResults = engine.browse(addons(), genre)
+
+    suspend fun browsableGenres(): List<String> = engine.browsableGenres(addons())
+
     suspend fun title(type: MediaType, id: String): Title {
         val title = engine.title(type, id, addons()) ?: throw AddonException("None of your add-ons knows this title")
         val records = store.progress(title.id) + if (title.id == id) emptyList() else store.progress(id)

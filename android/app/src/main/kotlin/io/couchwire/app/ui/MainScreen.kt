@@ -123,10 +123,8 @@ fun MainScreen(model: AppModel) {
     }
     val popup = !tucked && sending.phase in POPUP_PHASES
     BackHandler(enabled = popup) { tucked = true }
-    // A title's (or an actor's) page has the whole screen: the tabs step aside.
     val top = stack.lastOrNull()
     val forYouCount = model.recommendations.picks.collectAsState().value?.size ?: 0
-    val showTabs = top !is Route.Title && top !is Route.Person
 
     // The TV page is where what's playing lives (the notification's tap lands there too).
     val goToTv: () -> Unit = {
@@ -140,16 +138,9 @@ fun MainScreen(model: AppModel) {
             model.showNowPlaying.value = false
         }
     }
-    val player by model.tv.state.collectAsState()
-    val status by model.tv.status.collectAsState()
-    val somethingOn = (sending.isVisible && sending.phase != Playback.Phase.PLAYING) ||
-        (player?.isActive == true && status == TvConnection.Status.CONNECTED)
-    // The sidebar is always there on the tabs; on a title's page only while something plays (its panel stays).
-    val sidebar = showTabs || somethingOn
-    val room by animateDpAsState(if (sidebar) TABS_ROOM else 0.dp, label = "room")
 
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().padding(start = room)) {
+        Box(Modifier.fillMaxSize().padding(start = TABS_ROOM)) {
             when (val route = top) {
                 is Route.Title -> key(route) { TitleScreen(model, route.card, open, back) }
                 is Route.Catalog -> key(route) { CatalogScreen(model, route.row, open, back) }
@@ -166,16 +157,8 @@ fun MainScreen(model: AppModel) {
             }
             RatingPromptCard(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
-        AnimatedVisibility(
-            visible = sidebar,
-            enter = slideInHorizontally { -it } + fadeIn(),
-            exit = slideOutHorizontally { -it } + fadeOut(),
-        ) {
-            Sidebar(
-                model, showNavigation = showTabs, open = open, goToTv = goToTv,
-                tabs = { FloatingTabs(current, select, forYouCount) },
-            )
-        }
+        // The sidebar stays on every screen, title pages included.
+        Sidebar(model, open = open, goToTv = goToTv, tabs = { FloatingTabs(current, select, forYouCount) })
         AnimatedVisibility(
             visible = popup,
             enter = fadeIn() + scaleIn(initialScale = 0.85f),

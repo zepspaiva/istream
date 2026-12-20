@@ -269,16 +269,15 @@ fun CatalogScreen(model: AppModel, row: Row, open: (Route) -> Unit, onBack: () -
 @Composable
 fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
     var searching by remember { mutableStateOf(false) }
-    LaunchedEffect(state.text) {
+    // Without a search, the catalogs are browsed: all of them, or those that can show the picked genre.
+    val browsing = state.text.trim().length < 2
+    var browseGenres by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) { browseGenres = runCatching { model.content.browsableGenres() }.getOrDefault(emptyList()) }
+    LaunchedEffect(state.text.trim(), if (browsing) state.genre else Unit) {
         val query = state.text.trim()
-        if (query.length < 2) {
-            state.results = null
-            state.error = null
-            return@LaunchedEffect
-        }
-        delay(400)
+        if (query.isNotEmpty()) delay(400)
         searching = true
-        runCatching { model.content.search(query) }
+        runCatching { if (query.length < 2) model.content.browse(state.genre) else model.content.search(query) }
             .onSuccess { state.results = it; state.error = null }
             .onFailure { state.error = it.message }
         searching = false
@@ -311,15 +310,23 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
         )
         val results = state.results
         when {
-            results != null && results.movies.isEmpty() && results.series.isEmpty() ->
-                EmptyState(Icons.Outlined.Search, "No results", "Nothing for \"${state.text.trim()}\" in your add-ons.")
+            results != null && results.movies.isEmpty() && results.series.isEmpty() -> {
+                if (browsing && browseGenres.isNotEmpty()) {
+                    SearchFilters(browseGenres, state.genre, state.sort, pickGenre = { state.genre = it }, pickSort = { state.sort = it })
+                }
+                if (searching) Loading()
+                else if (browsing) EmptyState(Icons.Outlined.Search, "Nothing here", "Your add-ons' catalogs had nothing to show.")
+                else EmptyState(Icons.Outlined.Search, "No results", "Nothing for \"${state.text.trim()}\" in your add-ons.")
+            }
             results != null -> {
                 // The genres the results have, most common first; the filter and the order apply to both sections.
-                val genres = (results.series + results.movies).flatMap { it.genres.distinct() }
+                val found = (results.series + results.movies).flatMap { it.genres.distinct() }
                     .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+                // Browsing: the catalogs' genres (the picked one fetched from the add-ons); searching: the results'.
+                val genres = if (browsing) browseGenres.ifEmpty { found } else found
                 val genre = state.genre?.takeIf { it in genres }
                 fun shown(cards: List<Card>) = cards
-                    .filter { genre == null || genre in it.genres }
+                    .filter { genre == null || (browsing && browseGenres.isNotEmpty()) || it.genres.any { g -> g.equals(genre, ignoreCase = true) } }
                     .sortedWith(
                         if (state.sort == SearchSort.IMDB) compareByDescending { it.rating?.toDoubleOrNull() ?: -1.0 }
                         else compareByDescending { yearOf(it) ?: -1 },
