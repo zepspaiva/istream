@@ -247,7 +247,7 @@ fun MainScreen(model: AppModel) {
                     Route.Addons -> AddonsScreen(model, back)
                     Route.Settings -> SettingsScreen(model, open, back)
                     null -> when (current) {
-                        Destination.HOME -> HomeScreen(model, open, ::resume, goToWatch = { select(Destination.WATCH) }, goToRemote = goToTv)
+                        Destination.HOME -> HomeScreen(model, open, ::resume, goToWatch = { select(Destination.WATCH) }, goToRemote = goToTv, goToMusic = { select(Destination.MUSIC) })
                         Destination.WATCH -> WatchScreen(model, watch, open, ::resume)
                         Destination.REMOTE -> RemoteScreen(model, openTitle, open, ::resume)
                         Destination.MUSIC -> MusicScreen(model, open)

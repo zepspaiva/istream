@@ -77,13 +77,14 @@ fun where(now: MusicModel.NowPlaying, account: SpotifyAccount.State) = when {
  * without Spotify on the tablet or a Jam link.
  */
 @Composable
-fun MusicCard(model: AppModel, jamLink: String?, open: (Route) -> Unit, modifier: Modifier = Modifier) {
+fun MusicCard(model: AppModel, jamLink: String?, open: (Route) -> Unit, modifier: Modifier = Modifier, goToMusic: (() -> Unit)? = null) {
     val (state, account) = rememberMusic(model)
     val music = model.music
     if (state == MusicModel.State.NoSpotify && jamLink == null) return
     var picking by remember { mutableStateOf(false) }
     var showJam by remember { mutableStateOf(false) }
-    CwCard(modifier.fillMaxWidth()) {
+    // A tap anywhere but its buttons opens the Music tab.
+    CwCard(modifier.fillMaxWidth(), onClick = goToMusic) {
         when (val s = state) {
             is MusicModel.State.Playing -> {
                 val now = s.now

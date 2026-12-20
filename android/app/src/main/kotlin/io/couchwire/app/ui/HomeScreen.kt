@@ -39,13 +39,15 @@ import io.couchwire.app.model.AppModel
 import io.couchwire.app.model.HouseModel
 import io.couchwire.core.model.Resume
 import kotlinx.coroutines.delay
+import io.couchwire.core.wall.whenWords
+import kotlin.math.roundToInt
 
 /**
  * Home, the wall tablet's first screen: the clock with the Echos' alarms and timers, the scenes (Alexa routines and
  * the person's own commands, from Settings › Home Assistant), Continue watching, the Music card and the TV card.
  */
 @Composable
-fun HomeScreen(model: AppModel, open: (Route) -> Unit, resume: (Resume) -> Unit, goToWatch: () -> Unit, goToRemote: () -> Unit) {
+fun HomeScreen(model: AppModel, open: (Route) -> Unit, resume: (Resume) -> Unit, goToWatch: () -> Unit, goToRemote: () -> Unit, goToMusic: () -> Unit) {
     val state by model.house.state.collectAsState()
     // The Echos' alarms and timers, and the routines' names, read again every minute while Home shows.
     LaunchedEffect(state.configured) {
@@ -66,6 +68,7 @@ fun HomeScreen(model: AppModel, open: (Route) -> Unit, resume: (Resume) -> Unit,
                 Text(now.format(DateFormat), fontSize = 17.sp, color = palette.muted)
             }
             EchoChips(state.house?.schedule, now, modifier = Modifier.padding(bottom = 8.dp))
+            WallGlance(model, now, Modifier.padding(bottom = 4.dp))
         }
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             Column(
@@ -77,7 +80,7 @@ fun HomeScreen(model: AppModel, open: (Route) -> Unit, resume: (Resume) -> Unit,
                 Spacer(Modifier.height(BottomBarRoom))
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                MusicCard(model, state.jamLink, open)
+                MusicCard(model, state.jamLink, open, goToMusic = goToMusic)
                 TvCard(model, goToRemote, Modifier.fillMaxWidth().weight(1f))
             }
         }
@@ -290,6 +293,40 @@ private fun TvCard(model: AppModel, goToRemote: () -> Unit, modifier: Modifier =
                 tv.problem?.let { Text(it, fontSize = 14.sp, color = palette.onDarkCardMuted, maxLines = 2) }
                 TvVolumeRow(tv)
                 TvSources(tv, columns = 3, limit = 3)
+            }
+        }
+    }
+}
+
+/**
+ * The weather and the next event, small, at the right of Home's header; a tap shows the resting screen, where they're
+ * big. Nothing when neither is set up.
+ */
+@Composable
+private fun WallGlance(model: AppModel, now: java.time.ZonedDateTime, modifier: Modifier = Modifier) {
+    val wall by model.wall.state.collectAsState()
+    val weather by model.wall.weather.collectAsState()
+    val events by model.wall.events.collectAsState()
+    val w = weather.takeIf { wall.place != null }
+    val next = events.orEmpty().firstOrNull { (it.end ?: it.start) > now.toInstant() }.takeIf { wall.calendars.any { c -> c.shown } }
+    if (w == null && next == null) return
+    Row(
+        modifier.clip(RoundedCornerShape(30.dp)).background(palette.card).clickable { model.resting.value = true }
+            .padding(start = 14.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (w != null) {
+            SkyDrawing(w.sky, Modifier.size(width = 56.dp, height = 44.dp))
+            Column {
+                Text("${w.temperature.roundToInt()}°", fontFamily = Outfit, fontSize = 26.sp, lineHeight = 28.sp, color = palette.text)
+                Text(w.condition, fontSize = 13.sp, color = palette.muted, maxLines = 1)
+            }
+        }
+        if (w != null && next != null) Box(Modifier.width(1.dp).height(36.dp).background(palette.track))
+        if (next != null) {
+            Column(Modifier.widthIn(max = 220.dp)) {
+                Text(next.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(whenWords(next, now), fontSize = 13.sp, color = palette.actionText, maxLines = 1)
             }
         }
     }

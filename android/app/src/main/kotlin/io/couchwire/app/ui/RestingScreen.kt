@@ -160,7 +160,7 @@ private fun Stat(icon: ImageVector, value: String, label: String) {
 
 /** The sun, clouds, rain or night, from the same circles and rounded outlines as the rest. */
 @Composable
-private fun SkyDrawing(sky: Sky, modifier: Modifier) {
+fun SkyDrawing(sky: Sky, modifier: Modifier) {
     val p = palette
     val sun = p.gold
     val moon = if (p.dark) p.onDarkCardMuted else p.sand
