@@ -57,6 +57,13 @@ import androidx.compose.ui.platform.LocalView
 import io.couchwire.app.model.AppModel
 import io.couchwire.core.model.Resume
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import android.os.SystemClock
+import android.view.WindowManager
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 
 private enum class Destination(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Outlined.Home),
@@ -68,6 +75,7 @@ private enum class Destination(val label: String, val icon: ImageVector) {
  * Three destinations (Home, Watch, Remote), each with its own stack of pages, and the rail on the left (logo, the
  * three, Back on a page, Settings); the popup while something is being sent to the TV.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(model: AppModel) {
     var current by rememberSaveable { mutableStateOf(Destination.HOME) }
@@ -160,7 +168,52 @@ fun MainScreen(model: AppModel) {
     val tvStatus by model.tv.status.collectAsState()
     val playing = tvStatus == TvConnection.Status.CONNECTED && player?.isActive == true
 
-    Box(Modifier.fillMaxSize().background(palette.ground)) {
+    // The resting screen: after the set minutes without a touch, never while typing, on Settings or add-ons (where
+    // the setup happens), or while something is being sent to the TV.
+    val wall by model.wall.state.collectAsState()
+    var lastTouch by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
+    var resting by remember { mutableStateOf(false) }
+    val typing = WindowInsets.isImeVisible
+    val setup = top == Route.Settings || top == Route.Addons
+    LaunchedEffect(wall.restMinutes, lastTouch, typing, setup, popup, resting) {
+        if (resting || wall.restMinutes <= 0 || typing || setup || popup) return@LaunchedEffect
+        val wait = wall.restMinutes * 60_000L - (SystemClock.uptimeMillis() - lastTouch)
+        if (wait > 0) delay(wait)
+        resting = true
+    }
+    val wake: () -> Unit = {
+        resting = false
+        lastTouch = SystemClock.uptimeMillis()
+        // Back to Home, at its top.
+        current = Destination.HOME
+        stacks.getValue(Destination.HOME).clear()
+    }
+    BackHandler(enabled = resting, onBack = wake)
+    // In the evening the resting screen turns the brightness down; waking gives the tablet's own back.
+    val evening = palette.dark
+    val window = activity?.window
+    DisposableEffect(resting, evening, wall.dimAtNight, window) {
+        if (window != null) {
+            window.attributes = window.attributes.apply {
+                screenBrightness = if (resting && evening && wall.dimAtNight) 0.05f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+        }
+        onDispose {
+            window?.attributes = window?.attributes?.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+        }
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(palette.ground).pointerInput(Unit) {
+            // Every touch, seen before anything handles it, restarts the wait.
+            awaitPointerEventScope {
+                while (true) {
+                    awaitPointerEvent(PointerEventPass.Initial)
+                    lastTouch = SystemClock.uptimeMillis()
+                }
+            }
+        },
+    ) {
         Row(Modifier.fillMaxSize().padding(EdgeRoom), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Rail(current, select, back = if (stack.isEmpty()) null else back, settings = { open(Route.Settings) }, playing = playing)
             Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -200,6 +253,9 @@ fun MainScreen(model: AppModel) {
             ) {
                 SendingPopup(sending, tvName, tuck = { tucked = true }, cancel = { model.playback.dismiss() })
             }
+        }
+        AnimatedVisibility(visible = resting, enter = fadeIn(), exit = fadeOut()) {
+            RestingScreen(model, wake)
         }
     }
 }
