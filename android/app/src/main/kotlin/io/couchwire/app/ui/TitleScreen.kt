@@ -205,17 +205,17 @@ fun TitleScreen(model: AppModel, card: Card, open: (Route) -> Unit, onBack: () -
 
 @Composable
 private fun Header(card: Card, title: Title?) {
-    val background = MaterialTheme.colorScheme.background
-    Box(Modifier.widthIn(max = 840.dp).fillMaxWidth().aspectRatio(16f / 9f)) {
-        Artwork(title?.backgroundUrl ?: card.backgroundUrl ?: card.posterUrl, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to background)))
+    // Rounded like the cards; a dark shade at the bottom keeps the name or logo readable.
+    Box(Modifier.widthIn(max = 840.dp).fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(30.dp))) {
+        Artwork(title?.backgroundUrl ?: card.backgroundUrl ?: card.posterUrl, Modifier.fillMaxSize(), title?.name ?: card.name)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
         val name = title?.name ?: card.name
         val logo = title?.logoUrl ?: card.logoUrl
         Box(Modifier.align(Alignment.BottomStart).padding(16.dp).widthIn(max = 300.dp).heightIn(max = 90.dp)) {
             var logoFailed by remember(logo) { mutableStateOf(logo == null) }
             if (logoFailed) {
                 Text(name, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis)
+                    overflow = TextOverflow.Ellipsis, color = Color.White)
             } else {
                 AsyncImage(
                     model = logo, contentDescription = name, contentScale = ContentScale.Fit,

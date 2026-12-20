@@ -330,12 +330,13 @@ fun DragBar(
 @Composable
 fun AbstractArt(seed: String, modifier: Modifier = Modifier) {
     val p = palette
+    // No terracotta: that's the colour of the buttons (Play on TV), and a placeholder shouldn't look like one.
     val sets = listOf(
-        listOf(p.walnut, p.action, p.gold),
+        listOf(p.walnut, p.sageArt, p.gold),
         listOf(p.sageArt, p.sage, p.card),
-        listOf(p.sand, p.card, p.action),
-        listOf(p.action, p.gold, p.walnut),
-        listOf(p.sageArt, p.walnut, p.gold),
+        listOf(p.sand, p.card, p.sageArt),
+        listOf(p.sage, p.gold, p.walnut),
+        listOf(p.sageArt, p.walnut, p.sand),
     )
     val n = seed.hashCode().let { if (it < 0) -it else it }
     val (ground, big, small) = sets[n % sets.size]
