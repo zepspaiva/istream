@@ -60,8 +60,13 @@ class HomeState {
     val list = LazyListState()
 }
 
+enum class SearchSort(val label: String) { IMDB("IMDb rating"), YEAR("Newest") }
+
 class SearchState {
     var text by mutableStateOf("")
+    /** Only results in this genre (null: all). */
+    var genre by mutableStateOf<String?>(null)
+    var sort by mutableStateOf(SearchSort.IMDB)
     var results by mutableStateOf<SearchResults?>(null)
     var error by mutableStateOf<String?>(null)
     val grid = LazyGridState()
@@ -309,23 +314,38 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
             results != null && results.movies.isEmpty() && results.series.isEmpty() ->
                 EmptyState(Icons.Outlined.Search, "No results", "Nothing for \"${state.text.trim()}\" in your add-ons.")
             results != null -> {
-                val cards = results.series + results.movies
+                // The genres the results have, most common first; the filter and the order apply to both sections.
+                val genres = (results.series + results.movies).flatMap { it.genres.distinct() }
+                    .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+                val genre = state.genre?.takeIf { it in genres }
+                fun shown(cards: List<Card>) = cards
+                    .filter { genre == null || genre in it.genres }
+                    .sortedWith(
+                        if (state.sort == SearchSort.IMDB) compareByDescending { it.rating?.toDoubleOrNull() ?: -1.0 }
+                        else compareByDescending { yearOf(it) ?: -1 },
+                    )
+                val series = shown(results.series)
+                val movies = shown(results.movies)
+                SearchFilters(genres, genre, state.sort, pickGenre = { state.genre = it }, pickSort = { state.sort = it })
+                if (series.isEmpty() && movies.isEmpty()) {
+                    EmptyState(Icons.Outlined.Search, "No ${genre.orEmpty().lowercase()} results", "Try another genre.")
+                    return@Column
+                }
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(130.dp), state = state.grid,
                     contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = BottomBarRoom + RECENT_ROW_ROOM),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    if (results.series.isNotEmpty()) {
+                    if (series.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) { Text("Series", style = MaterialTheme.typography.titleLarge) }
-                        items(results.series, key = { "s:${it.id}" }) { PosterView(it) { openResult(it) } }
+                        items(series, key = { "s:${it.id}" }) { SearchPoster(it) { openResult(it) } }
                     }
-                    if (results.movies.isNotEmpty()) {
+                    if (movies.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) { Text("Movies", style = MaterialTheme.typography.titleLarge) }
-                        items(results.movies, key = { "m:${it.id}" }) { PosterView(it) { openResult(it) } }
+                        items(movies, key = { "m:${it.id}" }) { SearchPoster(it) { openResult(it) } }
                     }
                 }
-                if (cards.isEmpty()) Unit
             }
             searching -> Loading()
             state.error != null -> ErrorState(state.error!!) { state.text = state.text.trim() + " " }
@@ -357,6 +377,57 @@ fun SearchScreen(model: AppModel, state: SearchState, open: (Route) -> Unit) {
             }
         }
     }
+    }
+}
+
+/** The year a title came out: the first four digits of "2019" or "2019–2022". */
+private fun yearOf(card: Card): Int? = card.year?.let { Regex("\\d{4}").find(it)?.value?.toIntOrNull() }
+
+/** Sort (IMDb rating or newest) and the genres in the results, as one scrolling row of pills. */
+@Composable
+private fun SearchFilters(
+    genres: List<String>,
+    genre: String?,
+    sort: SearchSort,
+    pickGenre: (String?) -> Unit,
+    pickSort: (SearchSort) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        item(key = "sort") {
+            SingleChoiceSegmentedButtonRow {
+                SearchSort.entries.forEachIndexed { index, option ->
+                    SegmentedButton(
+                        selected = sort == option,
+                        onClick = { pickSort(option) },
+                        shape = SegmentedButtonDefaults.itemShape(index, SearchSort.entries.size),
+                    ) { Text(option.label) }
+                }
+            }
+        }
+        if (genres.isNotEmpty()) {
+            item(key = "all") {
+                FilterChip(selected = genre == null, onClick = { pickGenre(null) }, label = { Text("All genres") })
+            }
+            items(genres, key = { "g:$it" }) { name ->
+                FilterChip(selected = genre == name, onClick = { pickGenre(if (genre == name) null else name) }, label = { Text(name) })
+            }
+        }
+    }
+}
+
+/** A result's poster with its year and IMDb score under the name. */
+@Composable
+private fun SearchPoster(card: Card, onClick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        PosterView(card, onClick = onClick)
+        val facts = listOfNotNull(yearOf(card)?.toString(), card.rating?.let { "★ $it" }).joinToString(" · ")
+        if (facts.isNotEmpty()) {
+            Text(facts, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
