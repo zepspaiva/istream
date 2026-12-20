@@ -353,6 +353,24 @@ final class TVConnection {
         try await request("ssap://com.webos.applicationManager/getForegroundAppInfo")["appId"] as? String
     }
 
+    /// An HDMI input in front of Couchwire (com.webos.app.hdmi1...), or nil when anything else is.
+    func inputInFront() async -> String? {
+        guard let app = try? await foregroundApp(), app.hasPrefix("com.webos.app.hdmi") else { return nil }
+        return app
+    }
+
+    /// Couchwire back in front after something hid it: opened again, and in its channel.
+    func reclaim(timeout: TimeInterval = 20) async throws {
+        try await launch(Self.appId)
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if status == .connected, (try? await foregroundApp()) == Self.appId { return }
+            await connectIfNeeded()
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        throw TVError(message: "Couchwire didn't come back on the TV")
+    }
+
     /// Wake-on-LAN, sent to the TV's own address (no broadcast: that needs Apple's multicast permission).
     func wake() {
         guard let ip else { return }
