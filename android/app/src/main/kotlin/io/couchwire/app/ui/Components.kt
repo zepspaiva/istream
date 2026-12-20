@@ -60,3 +60,6 @@ fun FloatingSurface(
 
 /** Room left at the end of a scrolling list so its last items can scroll clear of the floating playback bar. */
 val BottomBarRoom = 112.dp
+
+/** Room left on the left of a screen that the floating tabs would otherwise cover. */
+val TABS_ROOM = 104.dp

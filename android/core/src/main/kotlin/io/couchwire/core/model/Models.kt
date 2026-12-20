@@ -32,6 +32,7 @@ data class Card(
     val description: String? = null,
     /** Cast, directors and writers, when the catalog lists them (most leave them for the title's page). */
     val people: List<String> = emptyList(),
+    val genres: List<String> = emptyList(),
 ) {
     val posterUrl get() = link(poster)
     val backgroundUrl get() = link(background)

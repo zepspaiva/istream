@@ -3,13 +3,17 @@ package io.couchwire.core.recommend
 import io.couchwire.core.model.Card
 
 /**
- * "For you": ranks candidate titles (the add-ons' trending catalogs) by IMDb score, plus points for the cast, directors
- * and writers of titles each person watching has rated.
+ * "For you": ranks candidate titles (the add-ons' trending catalogs) by IMDb score, plus points from what each person
+ * watching has rated.
  *
- * For each person, every name in a title they rated is worth (stars − 3): +2 for a 5-star title, +1 for 4, 0 for 3,
- * −1 for 2, −2 for 1, summed over their ratings. A candidate gets half the worth of each of its names, capped at ±3,
- * per person; the people watching together get the average of their bonuses. A title with no IMDb score counts as 5.
- * Only titles the ratings lift (a bonus above 0) are suggested: trending alone isn't a reason.
+ * - People: every name (cast, directors, writers) in a title a person rated is worth (stars − 3) to them: +2 for a
+ *   5-star title, +1 for 4, 0 for 3, −1 for 2, −2 for 1, summed over their ratings. A candidate gets half the worth of
+ *   each of its names.
+ * - Genres: each genre is worth the average of (stars − 3) over the person's rated titles in it. A candidate gets half
+ *   the average worth of its genres the person has rated.
+ *
+ * Per person the two add up, capped at ±3; people watching together get the average. A title with no IMDb score counts
+ * as 5. Only titles the ratings lift (a bonus above 0) are suggested: trending alone isn't a reason.
  */
 object Recommender {
     data class Rated(
@@ -18,20 +22,23 @@ object Recommender {
         val people: List<String>,
         val name: String = "",
         val profileId: String = "",
+        val genres: List<String> = emptyList(),
     )
 
-    /** One name the title shares with well-rated ones, and those titles (best first). */
-    data class Reason(val person: String, val from: List<Rated>)
+    /** A person or a genre the title shares with well-rated ones, and those titles (best first). */
+    data class Reason(val label: String, val isGenre: Boolean, val from: List<Rated>)
 
     data class Pick(
         val card: Card,
         val score: Double,
         val imdb: Double?,
-        /** The best-liked names the title shares with well-rated ones, to say why it's here (at most three). */
+        /** Why it's here: up to three people, then the best-liked genre. */
         val reasons: List<Reason>,
     ) {
-        val because: String? get() = reasons.firstOrNull()?.person
+        val because: String? get() = reasons.firstOrNull()?.label
     }
+
+    data class Candidate(val card: Card, val people: List<String>, val genres: List<String> = card.genres)
 
     const val UNKNOWN_SCORE = 5.0
     const val MAX_BONUS = 3.0
@@ -50,39 +57,54 @@ object Recommender {
         return worth
     }
 
+    /** Each genre's worth for one person: the average (stars − 3) of their rated titles in it. */
+    fun genreAffinity(rated: List<Rated>): Map<String, Double> =
+        rated.filter { it.stars in 1..5 }
+            .flatMap { title -> title.genres.map(::key).distinct().map { it to (title.stars - 3).toDouble() } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, values) -> values.average() }
+
     /**
-     * [candidates] with their people (a card's own, or found on its page); [ratedBy] each person's ratings;
-     * [excluded] content ids to leave out (rated or dismissed by someone watching). Best first.
+     * [candidates] with their people and genres; [ratedBy] each person's ratings; [excluded] content ids to leave out
+     * (rated or dismissed by someone watching). Best first.
      */
-    fun rank(
-        candidates: List<Pair<Card, List<String>>>,
-        ratedBy: Map<String, List<Rated>>,
-        excluded: Set<String>,
-    ): List<Pick> {
+    fun rank(candidates: List<Candidate>, ratedBy: Map<String, List<Rated>>, excluded: Set<String>): List<Pick> {
         val worths = ratedBy.values.map(::affinity)
+        val genreWorths = ratedBy.values.map(::genreAffinity)
         val liked = ratedBy.values.flatten().filter { it.stars >= 4 }
         return candidates
-            .filter { (card, _) -> card.id !in excluded }
-            .map { (card, people) ->
-                val names = people.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy(::key)
-                val bonuses = worths.map { worth ->
-                    (names.sumOf { worth[key(it)] ?: 0.0 } * 0.5).coerceIn(-MAX_BONUS, MAX_BONUS)
+            .filter { it.card.id !in excluded }
+            .mapNotNull { candidate ->
+                val names = candidate.people.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy(::key)
+                val genres = candidate.genres.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy(::key)
+                val bonuses = worths.indices.map { i ->
+                    val people = names.sumOf { worths[i][key(it)] ?: 0.0 } * 0.5
+                    val known = genres.mapNotNull { genreWorths[i][key(it)] }
+                    val genre = if (known.isEmpty()) 0.0 else known.average() * 0.5
+                    (people + genre).coerceIn(-MAX_BONUS, MAX_BONUS)
                 }
                 val bonus = if (bonuses.isEmpty()) 0.0 else bonuses.average()
-                val imdb = card.rating?.toDoubleOrNull()
-                val reasons = names
+                if (bonus <= 0) return@mapNotNull null
+                val personReasons = names
                     .map { name -> name to worths.sumOf { it[key(name)] ?: 0.0 } }
                     .filter { it.second > 0 }
                     .sortedByDescending { it.second }
                     .take(3)
                     .map { (name, _) ->
-                        Reason(name, liked.filter { rated -> rated.people.any { key(it) == key(name) } }
+                        Reason(name, false, liked.filter { rated -> rated.people.any { key(it) == key(name) } }
                             .sortedByDescending { it.stars }.distinctBy { it.contentId })
                     }
-                bonus to Pick(card, (imdb ?: UNKNOWN_SCORE) + bonus, imdb, reasons)
+                val genreReason = genres
+                    .map { genre -> genre to genreWorths.sumOf { it[key(genre)] ?: 0.0 } }
+                    .filter { it.second > 0 }
+                    .maxByOrNull { it.second }
+                    ?.let { (genre, _) ->
+                        Reason(genre, true, liked.filter { rated -> rated.genres.any { key(it) == key(genre) } }
+                            .sortedByDescending { it.stars }.distinctBy { it.contentId })
+                    }
+                val imdb = candidate.card.rating?.toDoubleOrNull()
+                Pick(candidate.card, (imdb ?: UNKNOWN_SCORE) + bonus, imdb, personReasons + listOfNotNull(genreReason))
             }
-            .filter { (bonus, _) -> bonus > 0 }
-            .map { it.second }
             .sortedByDescending { it.score }
     }
 

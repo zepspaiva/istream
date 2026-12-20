@@ -160,16 +160,15 @@ fun StarRow(stars: Int, size: Dp = 32.dp, onChange: (Int) -> Unit) {
 @Composable
 fun RatingsFor(model: AppModel, contentId: String, type: String, name: String, poster: String?) {
     val profiles by model.taste.profiles.collectAsState()
-    val watching by model.watching.collectAsState()
     val version by model.taste.ratingsVersion.collectAsState()
     var ratings by remember(contentId) { mutableStateOf<Map<String, Rating>>(emptyMap()) }
     LaunchedEffect(contentId, version) { ratings = model.taste.ratingsFor(contentId) }
-    val who = profiles.filter { it.id in watching }.ifEmpty { profiles }
+    // Everyone, watching or not: anyone can rate what they've seen.
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        who.forEach { profile ->
+        profiles.forEach { profile ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ProfileAvatar(profile, size = 28.dp)
-                if (who.size > 1) Text(profile.name, modifier = Modifier.widthIn(min = 64.dp), maxLines = 1)
+                Text(profile.name, modifier = Modifier.widthIn(min = 72.dp), maxLines = 1)
                 StarRow(ratings[profile.id]?.stars ?: 0, size = 28.dp) { stars ->
                     model.rate(profile.id, contentId, type, name, poster, stars)
                 }

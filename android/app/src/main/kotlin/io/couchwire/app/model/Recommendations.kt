@@ -20,13 +20,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 
+/** What's kept on disk about a title: its cast, directors and writers, and its genres. */
+@Serializable
+data class TitleFacts(val people: List<String> = emptyList(), val genres: List<String> = emptyList())
+
 /**
  * The For you tab: the add-ons' trending titles ranked for the people watching (see [Recommender]), less what they
- * rated or dismissed. The trending lists are kept for a few hours; each title's people are kept on disk, since a
- * title's cast doesn't change.
+ * rated or dismissed. The trending lists are kept for a few hours; each title's people and genres are kept on disk,
+ * since they don't change.
  */
 class Recommendations(
     private val scope: CoroutineScope,
@@ -46,8 +51,8 @@ class Recommendations(
     private var trendingAt = 0L
     private var job: Job? = null
 
-    private val peopleFile = File(cacheDir, "people.json")
-    private var people: MutableMap<String, List<String>>? = null
+    private val peopleFile = File(cacheDir, "title-facts.json")
+    private var people: MutableMap<String, TitleFacts>? = null
     /** About texts found on title pages, for cards whose catalog had none (this run only). */
     private val abouts = mutableMapOf<String, String>()
 
@@ -97,12 +102,18 @@ class Recommendations(
 
         fun pass() = Recommender.rank(
             candidates = cards.map { card ->
-                val about = card.description ?: abouts[card.id]
-                card.copy(description = about) to card.people.ifEmpty { known[card.id].orEmpty() }
+                val facts = known[card.id]
+                Recommender.Candidate(
+                    card.copy(description = card.description ?: abouts[card.id]),
+                    people = card.people.ifEmpty { facts?.people.orEmpty() },
+                    genres = card.genres.ifEmpty { facts?.genres.orEmpty() },
+                )
             },
             ratedBy = who.associateWith { profile ->
-                ratings.filter { it.profileId == profile }
-                    .map { Recommender.Rated(it.contentId, it.stars, known[it.contentId].orEmpty(), it.name, it.profileId) }
+                ratings.filter { it.profileId == profile }.map {
+                    val facts = known[it.contentId]
+                    Recommender.Rated(it.contentId, it.stars, facts?.people.orEmpty(), it.name, it.profileId, facts?.genres.orEmpty())
+                }
             },
             excluded = excluded,
         )
@@ -114,7 +125,7 @@ class Recommendations(
         }
         _picks.value = pass()
         val missing = (ratings.map { MediaType.of(it.type) to it.contentId } +
-            cards.filter { it.people.isEmpty() }.map { it.type to it.id })
+            cards.filter { it.people.isEmpty() || it.genres.isEmpty() }.map { it.type to it.id })
             .distinctBy { it.second }
             .filter { it.second !in known }
         if (missing.isEmpty()) return
@@ -125,22 +136,25 @@ class Recommendations(
             }.awaitAll()
         }
         for ((id, title) in found) {
-            known[id] = title?.let { (it.cast + it.director + it.writer).distinct() }.orEmpty()
+            known[id] = TitleFacts(
+                people = title?.let { (it.cast + it.director + it.writer).distinct() }.orEmpty(),
+                genres = title?.genres.orEmpty(),
+            )
             title?.description?.let { abouts[id] = it }
         }
         savePeople(known)
         _picks.value = pass()
     }
 
-    private suspend fun loadPeople(): MutableMap<String, List<String>> {
+    private suspend fun loadPeople(): MutableMap<String, TitleFacts> {
         people?.let { return it }
         val loaded = withContext(Dispatchers.IO) {
-            runCatching { json.decodeFromString<Map<String, List<String>>>(peopleFile.readText()) }.getOrDefault(emptyMap())
+            runCatching { json.decodeFromString<Map<String, TitleFacts>>(peopleFile.readText()) }.getOrDefault(emptyMap())
         }
         return loaded.toMutableMap().also { people = it }
     }
 
-    private suspend fun savePeople(map: Map<String, List<String>>) {
+    private suspend fun savePeople(map: Map<String, TitleFacts>) {
         val text = json.encodeToString(map.toMap())
         withContext(Dispatchers.IO) { runCatching { peopleFile.writeText(text) } }
     }

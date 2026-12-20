@@ -284,6 +284,7 @@ class AddonEngine(private val client: OkHttpClient = defaultClient()) {
                 rating = rating(meta["imdbRating"]), description = string(meta["description"]),
                 people = (people(meta, "cast", "Cast") + people(meta, "director", "Directors") + people(meta, "writer", "Writers"))
                     .distinct(),
+                genres = strings(meta["genres"]).ifEmpty { strings(meta["genre"]) },
             )
         }
 

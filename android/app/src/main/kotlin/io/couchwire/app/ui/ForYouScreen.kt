@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +41,7 @@ fun ForYouScreen(model: AppModel, open: (Route) -> Unit) {
     val profiles by model.taste.profiles.collectAsState()
     val names = profiles.associate { it.id to it.name }
     var pulled by remember { mutableStateOf(false) }
+    var kind by rememberSaveable { mutableStateOf(MediaType.MOVIE) }
     LaunchedEffect(loading) { if (!loading) pulled = false }
 
     Scaffold(topBar = { TopAppBar(title = { WhoIsWatchingHeader(model) }) }) { padding ->
@@ -48,21 +50,38 @@ fun ForYouScreen(model: AppModel, open: (Route) -> Unit) {
             onRefresh = { pulled = true; model.refreshRecommendations(reload = true) },
             modifier = Modifier.padding(padding),
         ) {
-            val list = picks
+            val all = picks
+            val list = all?.filter { it.card.type == kind }
+            Column(Modifier.fillMaxSize()) {
+            if (!all.isNullOrEmpty()) {
+                SingleChoiceSegmentedButtonRow(Modifier.padding(start = TABS_ROOM, end = 16.dp, top = 4.dp, bottom = 8.dp)) {
+                    listOf(MediaType.MOVIE to "Movies", MediaType.SERIES to "Series").forEachIndexed { index, (type, label) ->
+                        SegmentedButton(
+                            selected = kind == type,
+                            onClick = { kind = type },
+                            shape = SegmentedButtonDefaults.itemShape(index, 2),
+                        ) { Text("$label (${all.count { it.card.type == type }})") }
+                    }
+                }
+            }
             when {
                 list.isNullOrEmpty() && loading -> Loading()
+                list.isNullOrEmpty() && !all.isNullOrEmpty() -> EmptyState(
+                    Icons.Outlined.AutoAwesome, "None right now",
+                    if (kind == MediaType.MOVIE) "No movies to suggest. Try Series." else "No series to suggest. Try Movies.",
+                )
                 list.isNullOrEmpty() -> EmptyState(
                     Icons.Outlined.AutoAwesome, "Nothing to suggest yet",
-                    "Suggestions are titles from your add-ons' \"trending\" catalogs that share actors, directors or writers " +
-                        "with titles the people watching rated 4 or 5 stars. Rate a few titles to get some.",
+                    "Suggestions are titles from your add-ons' \"trending\" catalogs that share actors, directors, writers or " +
+                        "genres with titles the people watching rated well. Rate a few titles to get some.",
                 )
                 else -> LazyColumn(
-                    // Room on the right for the floating tabs, at the bottom for the playback bar.
-                    contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 104.dp, bottom = BottomBarRoom),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    // Room on the left for the floating tabs, at the bottom for the playback bar.
+                    contentPadding = PaddingValues(start = TABS_ROOM, top = 4.dp, end = 16.dp, bottom = BottomBarRoom),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(list, key = { "${it.card.type.raw}:${it.card.id}" }) { pick ->
+                    items(list.orEmpty(), key = { "${it.card.type.raw}:${it.card.id}" }) { pick ->
                         PickRow(
                             pick, names,
                             open = { open(Route.Title(pick.card)) },
@@ -71,6 +90,7 @@ fun ForYouScreen(model: AppModel, open: (Route) -> Unit) {
                         )
                     }
                 }
+            }
             }
         }
     }
@@ -105,15 +125,15 @@ private fun PickRow(
         },
     ) {
         Surface(onClick = open, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Artwork(pick.card.posterUrl, Modifier.width(132.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)), pick.card.name)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Artwork(pick.card.posterUrl, Modifier.width(190.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)), pick.card.name)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.Top) {
                         Text(
-                            pick.card.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                            pick.card.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
                             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         )
-                        IconButton(onClick = dismiss, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = dismiss) {
                             Icon(Icons.Filled.Close, contentDescription = "Not interested", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -122,17 +142,18 @@ private fun PickRow(
                             pick.card.year,
                             if (pick.card.type == MediaType.SERIES) "Series" else "Movie",
                         ).joinToString(" · ")
-                        Text(facts, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(facts, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         pick.imdb?.let {
-                            Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFCC00), modifier = Modifier.size(16.dp))
-                            Text("IMDb $it", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(6.dp))
+                            Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFFFCC00), modifier = Modifier.size(20.dp))
+                            Text("IMDb $it", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     for (reason in pick.reasons) ReasonLine(reason, names)
                     pick.card.description?.let {
                         Text(
-                            it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 4, overflow = TextOverflow.Ellipsis,
+                            it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 5, overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -141,14 +162,16 @@ private fun PickRow(
     }
 }
 
-/** "Sam Holt · in Made Up One ★5 (Ana), Made Up Two ★4 (Ben)" */
+/** "Sam Holt · in Made Up One ★5 (Ana), Made Up Two ★4 (Ben)", or for a genre "Thriller · like Made Up One ★5 (Ana)". */
 @Composable
 private fun ReasonLine(reason: Recommender.Reason, names: Map<String, String>) {
     val text = buildAnnotatedString {
-        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = Accent)) { append(reason.person) }
+        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = Accent)) {
+            append(if (reason.isGenre) reason.label.replaceFirstChar { it.uppercase() } else reason.label)
+        }
         val from = reason.from.take(3)
         if (from.isNotEmpty()) {
-            append(" · in ")
+            append(if (reason.isGenre) " · like " else " · in ")
             from.forEachIndexed { index, rated ->
                 if (index > 0) append(", ")
                 append(rated.name.ifEmpty { "a title you rated" })
@@ -157,5 +180,5 @@ private fun ReasonLine(reason: Recommender.Reason, names: Map<String, String>) {
             }
         }
     }
-    Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(text, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }

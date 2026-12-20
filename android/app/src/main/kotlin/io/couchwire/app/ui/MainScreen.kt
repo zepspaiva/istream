@@ -55,7 +55,7 @@ private enum class Destination(val label: String, val icon: ImageVector) {
 }
 
 /**
- * Four destinations, as floating tabs on the right, each with its own stack of screens; the playback bar floating at
+ * Five destinations, as floating tabs on the left, each with its own stack of screens; the playback bar floating at
  * the bottom, and the popup while something is being sent to the TV.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -156,11 +156,11 @@ fun MainScreen(model: AppModel) {
             }
             AnimatedVisibility(
                 visible = showTabs,
-                enter = slideInHorizontally { it } + fadeIn(),
-                exit = slideOutHorizontally { it } + fadeOut(),
-                modifier = Modifier.align(Alignment.CenterEnd),
+                enter = slideInHorizontally { -it } + fadeIn(),
+                exit = slideOutHorizontally { -it } + fadeOut(),
+                modifier = Modifier.align(Alignment.CenterStart),
             ) {
-                FloatingTabs(current, select, forYouCount, Modifier.systemBarsPadding().padding(end = 12.dp))
+                FloatingTabs(current, select, forYouCount, Modifier.systemBarsPadding().padding(start = 12.dp))
             }
             AnimatedVisibility(visible = popup, enter = fadeIn(), exit = fadeOut()) {
                 Box(

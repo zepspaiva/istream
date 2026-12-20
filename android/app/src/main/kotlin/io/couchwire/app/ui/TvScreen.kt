@@ -68,9 +68,9 @@ fun TvScreen(model: AppModel) {
         scope.launch { runCatching { tv.volume(change) } }
     }
 
-    // Room on the right for the floating tabs, and at the bottom for the playback bar.
+    // Room on the left for the floating tabs, and at the bottom for the playback bar.
     Column(
-        Modifier.fillMaxSize().systemBarsPadding().padding(start = 20.dp, top = 16.dp, end = 104.dp, bottom = 96.dp),
+        Modifier.fillMaxSize().systemBarsPadding().padding(start = TABS_ROOM, top = 16.dp, end = 20.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
