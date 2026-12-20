@@ -1,7 +1,6 @@
 package io.couchwire.core.house
 
 import io.couchwire.core.addons.arr
-import io.couchwire.core.addons.fetchBytes
 import io.couchwire.core.addons.lenientJson
 import io.couchwire.core.addons.obj
 import io.couchwire.core.addons.string
@@ -148,10 +147,34 @@ class HomeAssistant(private val http: OkHttpClient, base: HttpUrl, private val t
         Request.Builder().url(api.resolve(path)!!).post(body.toString().toRequestBody(JSON)),
     )
 
-    private suspend fun send(request: Request.Builder): ByteArray = try {
-        http.fetchBytes(request.header("Authorization", "Bearer $token").build())
-    } catch (e: IOException) {
-        throw HomeAssistantException(explain(e))
+    private suspend fun send(request: Request.Builder): ByteArray {
+        val built = request.header("Authorization", "Bearer $token").build()
+        val response = try {
+            http.respond(built)
+        } catch (e: IOException) {
+            throw HomeAssistantException(explain(e))
+        }
+        if (response.code in 200..299) return response.body
+        // Home Assistant says why in its answer ({"message": "..."} or plain text): pass that on.
+        val said = response.body.decodeToString().let { text ->
+            runCatching { string(lenientJson.parseToJsonElement(text).obj?.get("message")) }.getOrNull() ?: text
+        }.trim().take(300)
+        throw HomeAssistantException(explain(IOException("The server said ${response.code}"), said.ifEmpty { null }))
+    }
+
+    private class Answer(val code: Int, val body: ByteArray)
+
+    /** One request; any answer, with its code (unlike fetchBytes, which turns non-2xx into a bare error). */
+    private suspend fun OkHttpClient.respond(request: Request): Answer = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+        val call = newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: IOException) = continuation.resumeWith(Result.failure(e))
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                val answer = response.use { r -> runCatching { Answer(r.code, r.body.bytes()) } }
+                continuation.resumeWith(answer)
+            }
+        })
     }
 
     internal data class AlexaEntity(val id: String, val deviceId: String?, val device: String?, val spotify: Boolean = false)
@@ -278,13 +301,14 @@ class HomeAssistant(private val http: OkHttpClient, base: HttpUrl, private val t
         private fun text(value: JsonElement?): String? =
             (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() && it.lowercase() !in UNSET }
 
-        private fun explain(e: IOException): String {
+        private fun explain(e: IOException, detail: String? = null): String {
             val said = e.message.orEmpty()
+            val why = detail?.let { ": $it" } ?: "."
             return when {
                 said.contains("401") -> "Home Assistant didn't accept the token. Make a new long-lived token in your Home Assistant profile and save it in Settings."
-                said.contains("400") -> "Home Assistant refused the request ($said)."
-                said.contains("404") -> "Home Assistant doesn't know that ($said). Is the Alexa Devices integration set up?"
-                said.startsWith("The server said") -> "Home Assistant had a problem: $said."
+                said.contains("400") -> "Home Assistant refused it (400)$why"
+                said.contains("404") -> "Home Assistant doesn't know that (404)$why"
+                said.startsWith("The server said") -> "Home Assistant had a problem (${said.removePrefix("The server said ")})$why"
                 else -> "Couldn't reach Home Assistant. Is the tablet on the home Wi-Fi, and is the address right?"
             }
         }

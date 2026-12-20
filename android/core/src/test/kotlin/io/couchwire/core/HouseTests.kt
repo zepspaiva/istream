@@ -61,6 +61,8 @@ class HouseTests {
                     "/api/" -> """{"message":"API running."}"""
                     "/api/template" -> entities
                     "/api/states" -> states
+                    "/api/services/media_player/media_play_pause" ->
+                        return MockResponse.Builder().code(400).body("""{"message":"Entity media_player.spotify_someone does not support this action."}""").build()
                     "/api/services/button/press", "/api/services/alexa_devices/send_text_command",
                     "/api/services/media_player/select_source", "/api/services/media_player/volume_set" -> "[]"
                     else -> return MockResponse.Builder().code(404).build()
@@ -112,6 +114,16 @@ class HouseTests {
         ha().volume(music, 1.4)
         assertEquals("""{"entity_id":"media_player.spotify_someone","source":"Everywhere"}""", seen[0].body!!.utf8())
         assertEquals("""{"entity_id":"media_player.spotify_someone","volume_level":1.0}""", seen[1].body!!.utf8())
+    }
+
+    @Test fun passesOnWhyHomeAssistantRefused() = runBlocking {
+        val music = ha().house().music!!
+        try {
+            ha().media(music, "media_play_pause")
+            fail()
+        } catch (e: HomeAssistantException) {
+            assertEquals("Home Assistant refused it (400): Entity media_player.spotify_someone does not support this action.", e.message)
+        }
     }
 
     @Test fun aWrongTokenSaysSo() = runBlocking {
