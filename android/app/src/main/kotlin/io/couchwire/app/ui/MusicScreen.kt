@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.couchwire.app.model.AppModel
@@ -54,7 +55,7 @@ fun MusicScreen(model: AppModel, open: (Route) -> Unit) {
         }
         Column(Modifier.width(372.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             MusicVolume(model, now, Modifier.fillMaxWidth().weight(1f))
-            Speakers(model, now, account, house.jamLink, open, jam = { showJam = true })
+            Speakers(model, now, account, house.jamLink, open, jam = { showJam = true }, Modifier.fillMaxWidth().weight(1.15f))
         }
     }
     val jamLink = house.jamLink
@@ -65,9 +66,11 @@ fun MusicScreen(model: AppModel, open: (Route) -> Unit) {
 private fun ColumnScope.Playing(model: AppModel, now: MusicModel.NowPlaying, account: SpotifyAccount.State) {
     val music = model.music
     val haptics = LocalHapticFeedback.current
-    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-        // The cover, square, as tall as the card allows.
-        AlbumArt(now, Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(24.dp)))
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+    // The cover, square: as tall as the card, but never more than half its width, so the song has room beside it.
+    val side = minOf(maxHeight, (maxWidth - 26.dp) * 0.5f)
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
+        AlbumArt(now, Modifier.size(side).clip(RoundedCornerShape(24.dp)))
         Column(Modifier.weight(1f).fillMaxHeight().padding(top = 10.dp, end = 10.dp, bottom = 6.dp)) {
             Row(
                 Modifier.clip(RoundedCornerShape(18.dp)).background(palette.inset).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -83,16 +86,17 @@ private fun ColumnScope.Playing(model: AppModel, now: MusicModel.NowPlaying, acc
             Spacer(Modifier.height(24.dp))
             SongTimeline(model, now)
             Spacer(Modifier.height(20.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundIconButton(Icons.Filled.SkipPrevious, "Previous", { haptics.performHapticFeedback(HapticFeedbackType.ContextClick); music.previous() }, size = 72.dp, width = 110.dp, iconSize = 32.dp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                RoundIconButton(Icons.Filled.SkipPrevious, "Previous", { haptics.performHapticFeedback(HapticFeedbackType.ContextClick); music.previous() }, Modifier.weight(1f), size = 72.dp, width = Dp.Unspecified, iconSize = 32.dp)
                 RoundIconButton(
                     if (now.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (now.playing) "Pause" else "Play",
                     { haptics.performHapticFeedback(HapticFeedbackType.LongPress); music.playPause() },
-                    tone = Tone.SOLID, size = 92.dp, width = 190.dp, iconSize = 40.dp,
+                    Modifier.weight(1.6f), tone = Tone.SOLID, size = 92.dp, width = Dp.Unspecified, iconSize = 40.dp,
                 )
-                RoundIconButton(Icons.Filled.SkipNext, "Next", { haptics.performHapticFeedback(HapticFeedbackType.ContextClick); music.next() }, size = 72.dp, width = 110.dp, iconSize = 32.dp)
+                RoundIconButton(Icons.Filled.SkipNext, "Next", { haptics.performHapticFeedback(HapticFeedbackType.ContextClick); music.next() }, Modifier.weight(1f), size = 72.dp, width = Dp.Unspecified, iconSize = 32.dp)
             }
         }
+    }
     }
 }
 
@@ -196,9 +200,9 @@ private fun MusicVolume(model: AppModel, now: MusicModel.NowPlaying?, modifier: 
 @Composable
 private fun Speakers(
     model: AppModel, now: MusicModel.NowPlaying?, account: SpotifyAccount.State, jamLink: String?,
-    open: (Route) -> Unit, jam: () -> Unit,
+    open: (Route) -> Unit, jam: () -> Unit, modifier: Modifier,
 ) {
-    CwCard(Modifier.fillMaxWidth(), color = palette.darkCard, padding = 18.dp) {
+    CwCard(modifier, color = palette.darkCard, padding = 18.dp) {
         Column(Modifier.padding(start = 4.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("Speakers", fontFamily = Outfit, fontSize = 22.sp, color = palette.onDarkCard)
             Text(
@@ -206,7 +210,8 @@ private fun Speakers(
                 fontSize = 15.sp, color = palette.onDarkCardMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        val devices = account.shown
+        // The one playing first.
+        val devices = account.shown?.sortedByDescending { it.active }
         when {
             !account.signedIn -> {
                 Text("Sign in to Spotify in Settings to see the speakers and move the music.", fontSize = 15.sp, color = palette.onDarkCardMuted)
@@ -215,7 +220,7 @@ private fun Speakers(
             }
             devices == null -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = palette.action, trackColor = palette.darkChip)
             devices.isEmpty() -> Text("Spotify sees no speakers right now.", fontSize = 15.sp, color = palette.onDarkCardMuted)
-            else -> Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            else -> Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 devices.forEach { device ->
                     PillButton(
                         device.name, onClick = {
@@ -228,8 +233,8 @@ private fun Speakers(
             }
         }
         account.error?.let { Text(it, fontSize = 14.sp, color = palette.onDarkCardMuted, modifier = Modifier.padding(top = 8.dp)) }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.weight(0.001f).heightIn(min = 12.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (model.music.hasSpotify) PillButton("Open Spotify", model.music::openSpotify, Modifier.weight(1f), tone = Tone.ON_DARK, height = 52.dp)
             if (jamLink != null) PillButton("Jam", jam, Modifier.weight(1f), tone = Tone.ON_DARK, icon = Icons.Outlined.QrCode2, height = 52.dp)
         }
