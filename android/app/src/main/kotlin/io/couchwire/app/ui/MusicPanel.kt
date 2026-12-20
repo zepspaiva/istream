@@ -37,16 +37,25 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.couchwire.app.model.AppModel
 import io.couchwire.app.model.MusicModel
+import io.couchwire.app.model.SpotifyAccount
 import kotlin.math.roundToInt
 
 /**
  * The tablet's Spotify at the top of the House tab: the album art, what's playing, play/pause/skip and the volume,
- * wherever it plays; buttons into the Spotify app for the speaker and the Jam. A pasted Jam link shows as a QR code
+ * wherever it plays; which speaker, and the others to move it to (Spotify's Web API, when signed in). A pasted Jam link shows as a QR code
  * beside it.
  */
 @Composable
-fun MusicPanel(model: AppModel, jamLink: String?, modifier: Modifier = Modifier) {
+fun MusicPanel(model: AppModel, jamLink: String?, open: (Route) -> Unit, modifier: Modifier = Modifier) {
     val music = model.music
+    val account by model.spotify.state.collectAsState()
+    // Which speaker plays: Spotify's own answer, read again every 15 seconds while the card shows.
+    LaunchedEffect(account.signedIn) {
+        while (account.signedIn) {
+            model.spotify.refresh()
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
     LifecycleResumeEffect(music) {
         music.start()
         onPauseOrDispose { music.stop() }
@@ -57,7 +66,7 @@ fun MusicPanel(model: AppModel, jamLink: String?, modifier: Modifier = Modifier)
         if (state != MusicModel.State.NoSpotify) {
             Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.weight(1f).fillMaxHeight()) {
                 when (val s = state) {
-                    is MusicModel.State.Playing -> PlayingCard(music, s.now)
+                    is MusicModel.State.Playing -> PlayingCard(model, s.now, account, open)
                     MusicModel.State.NeedsAccess -> Prompt(
                         "Show Spotify here",
                         "Let Couchwire see what the Spotify app plays: turn on Couchwire under Notification access. (If it's greyed out: App info › ⋮ › Allow restricted settings.)",
@@ -95,7 +104,9 @@ private fun Prompt(title: String, line: String, button: String, action: () -> Un
 }
 
 @Composable
-private fun PlayingCard(music: MusicModel, now: MusicModel.NowPlaying) {
+private fun PlayingCard(model: AppModel, now: MusicModel.NowPlaying, account: SpotifyAccount.State, open: (Route) -> Unit) {
+    val music = model.music
+    var picking by remember { mutableStateOf(false) }
     Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         val art = now.art
         if (art != null) {
@@ -130,27 +141,76 @@ private fun PlayingCard(music: MusicModel, now: MusicModel.NowPlaying) {
                     Icon(Icons.Filled.SkipNext, contentDescription = "Next", modifier = Modifier.size(36.dp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Icon(if (now.remote) Icons.Outlined.Speaker else Icons.Outlined.Tablet, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            // Where it plays: the speaker's name from Spotify when signed in, else what the tablet knows.
+            val where = account.playingOn
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    if (where == null && !now.remote) Icons.Outlined.Tablet else Icons.Outlined.Speaker,
+                    contentDescription = null, tint = Accent,
+                )
                 Text(
-                    if (now.remote) "On a speaker" else "On this tablet",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    when {
+                        where != null -> "Playing on ${where.name}"
+                        now.remote -> "Playing on a speaker"
+                        else -> "Playing on this tablet"
+                    },
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 )
             }
             if (now.maxVolume > 0) VolumeSlider(now.volume, now.maxVolume, music::setVolume)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton(onClick = music::openSpotify) {
+                FilledTonalButton(onClick = { picking = true; model.spotify.refresh() }) {
                     Icon(Icons.Outlined.Speaker, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Speakers")
                 }
-                FilledTonalButton(onClick = music::openSpotify) {
-                    Icon(Icons.Outlined.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Start a Jam")
-                }
+                OutlinedButton(onClick = music::openSpotify) { Text("Open Spotify") }
             }
         }
     }
+    if (picking) SpeakerPicker(model, account, open, close = { picking = false })
+}
+
+/** Spotify's speakers, big enough to tap from the sofa: the playing one marked; a tap moves the music there. */
+@Composable
+private fun SpeakerPicker(model: AppModel, account: SpotifyAccount.State, open: (Route) -> Unit, close: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Play on") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val devices = account.devices
+                when {
+                    !account.signedIn -> Text("To see and pick Spotify's speakers here, sign in to Spotify in Settings › Spotify.")
+                    devices == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    devices.isEmpty() -> Text("Spotify sees no speakers right now. Open Spotify on a speaker's app, or ask Alexa to play Spotify.")
+                    else -> devices.forEach { device ->
+                        Surface(
+                            onClick = {
+                                if (!device.active) model.spotify.playOn(device) { problem -> problem?.let(model::notify) }
+                                close()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (device.active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                        ) {
+                            Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Icon(Icons.Outlined.Speaker, contentDescription = null)
+                                Text(device.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                                if (device.active) Text("Playing", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+                account.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            if (!account.signedIn) TextButton(onClick = { close(); open(Route.Settings) }) { Text("Open Settings") }
+            else TextButton(onClick = close) { Text("Close") }
+        },
+    )
 }
 
 /** The volume in Spotify's own steps, sent as the finger moves. */

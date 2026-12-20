@@ -74,6 +74,9 @@ fun SettingsScreen(model: AppModel, open: (Route) -> Unit, onBack: () -> Unit) {
                 SectionTitle("Home Assistant")
                 HomeAssistantSettings(model)
 
+                SectionTitle("Spotify")
+                SpotifySettings(model)
+
                 SectionTitle("Backup")
                 BackupSection(model, canExport = true)
 
@@ -376,24 +379,6 @@ private fun ChooseRoutines(model: AppModel, state: HouseModel.State) {
         Text("Your own routines", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
         NewCommand(model, state.house?.speakers.orEmpty())
 
-        Text("Spotify", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-        Text(
-            "The House tab shows what the Spotify app on this tablet plays, wherever it plays, with its controls and volume.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        var jam by remember(state.jamLink) { mutableStateOf(state.jamLink.orEmpty()) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(
-                value = jam, onValueChange = { jam = it }, singleLine = true,
-                label = { Text("Jam invite link") }, placeholder = { Text("https://spotify.link/…") },
-                modifier = Modifier.weight(1f),
-            )
-            Button(onClick = { model.house.setJamLink(jam) }, enabled = jam.trim() != state.jamLink.orEmpty()) { Text("Save") }
-        }
-        Text(
-            "Start a Jam in Spotify on your phone, tap Invite › Share link, and paste it here: the House tab shows it as a QR code for guests. Clear it to hide the code.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -513,5 +498,56 @@ private fun NewCommand(model: AppModel, speakers: List<Speaker>) {
             onClick = { model.house.addCommand(label, speaker, command); label = ""; command = "" },
             enabled = command.isNotBlank(),
         ) { Text("Add to the House tab") }
+    }
+}
+
+/**
+ * Spotify: sign in with the person's own developer app (to see and pick its speakers on the House tab), and a Jam link
+ * to show as a QR code.
+ */
+@Composable
+private fun SpotifySettings(model: AppModel) {
+    val account by model.spotify.state.collectAsState()
+    val house by model.house.state.collectAsState()
+    val context = LocalContext.current
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "The House tab shows what the Spotify app on this tablet plays, with its controls and volume. To see which speaker it plays on and move it to another, sign in here with your Spotify developer app.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        var clientId by remember(account.clientId) { mutableStateOf(account.clientId.orEmpty()) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                value = clientId, onValueChange = { clientId = it }, singleLine = true,
+                label = { Text("Client ID of your Spotify developer app") }, modifier = Modifier.weight(1f),
+            )
+            Button(onClick = { model.spotify.setClientId(clientId) }, enabled = clientId.trim() != account.clientId.orEmpty()) { Text("Save") }
+        }
+        if (account.clientId != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (account.signedIn) "Signed in to Spotify." else "Not signed in.", modifier = Modifier.weight(1f))
+                if (account.signedIn) OutlinedButton(onClick = model.spotify::signOut) { Text("Sign out") }
+                else Button(onClick = { model.spotify.signIn(context) }) { Text("Sign in to Spotify") }
+            }
+        }
+        account.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Text(
+            "In your app at developer.spotify.com, add this Redirect URI exactly: ${io.couchwire.core.spotify.Spotify.REDIRECT_URI}. The Client ID isn't secret; nothing else is needed. The sign-in stays on this tablet.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val state = house
+        var jam by remember(state.jamLink) { mutableStateOf(state.jamLink.orEmpty()) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                value = jam, onValueChange = { jam = it }, singleLine = true,
+                label = { Text("Jam invite link") }, placeholder = { Text("https://spotify.link/…") },
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = { model.house.setJamLink(jam) }, enabled = jam.trim() != state.jamLink.orEmpty()) { Text("Save") }
+        }
+        Text(
+            "Start a Jam in Spotify on your phone, tap Invite › Share link, and paste it here: the House tab shows it as a QR code for guests. Clear it to hide the code.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

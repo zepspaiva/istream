@@ -54,6 +54,7 @@ class AppModel(context: Context) {
     val recommendations = Recommendations(scope, content, taste, settings, context.cacheDir)
     val house = HouseModel(scope, settings, http)
     val music = MusicModel(context)
+    val spotify = SpotifyAccount(scope, settings, http)
 
     private val _phase = MutableStateFlow(Phase.LOADING)
     val phase: StateFlow<Phase> = _phase.asStateFlow()

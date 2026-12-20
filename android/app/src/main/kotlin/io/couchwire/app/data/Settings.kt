@@ -30,6 +30,11 @@ class Settings(private val context: Context) {
         val houseToken = stringPreferencesKey("homeAssistantToken")
         val houseRoutines = stringPreferencesKey("houseRoutines")
         val jamLink = stringPreferencesKey("spotifyJamLink")
+        val spotifyClientId = stringPreferencesKey("spotifyClientId")
+        val spotifyAccess = stringPreferencesKey("spotifyAccess")
+        val spotifyRefresh = stringPreferencesKey("spotifyRefresh")
+        val spotifyExpiresAt = stringPreferencesKey("spotifyExpiresAt")
+        val spotifyPending = stringPreferencesKey("spotifyPendingSignIn")
     }
 
     suspend fun tv(): Tv {
@@ -93,6 +98,36 @@ class Settings(private val context: Context) {
     suspend fun jamLink(): String? = context.settingsStore.data.first()[Key.jamLink]
     suspend fun saveJamLink(value: String?) = context.settingsStore.edit {
         if (value.isNullOrBlank()) it.remove(Key.jamLink) else it[Key.jamLink] = value.trim()
+    }
+
+    /** The person's Spotify developer app (its Client ID, not a secret) and the tokens from signing in, kept only here. */
+    suspend fun spotifyClientId(): String? = context.settingsStore.data.first()[Key.spotifyClientId]
+    suspend fun saveSpotifyClientId(value: String?) = context.settingsStore.edit {
+        if (value.isNullOrBlank()) it.remove(Key.spotifyClientId) else it[Key.spotifyClientId] = value.trim()
+    }
+
+    suspend fun spotifyTokens(): io.couchwire.core.spotify.SpotifyTokens? {
+        val prefs = context.settingsStore.data.first()
+        return io.couchwire.core.spotify.SpotifyTokens(
+            access = prefs[Key.spotifyAccess] ?: return null,
+            refresh = prefs[Key.spotifyRefresh] ?: return null,
+            expiresAt = prefs[Key.spotifyExpiresAt]?.toLongOrNull() ?: 0,
+        )
+    }
+    suspend fun saveSpotifyTokens(tokens: io.couchwire.core.spotify.SpotifyTokens?) = context.settingsStore.edit {
+        if (tokens == null) {
+            listOf(Key.spotifyAccess, Key.spotifyRefresh, Key.spotifyExpiresAt).forEach { key -> it.remove(key) }
+        } else {
+            it[Key.spotifyAccess] = tokens.access
+            it[Key.spotifyRefresh] = tokens.refresh
+            it[Key.spotifyExpiresAt] = tokens.expiresAt.toString()
+        }
+    }
+
+    /** A sign-in waiting for Spotify to send the person back: "state verifier". */
+    suspend fun spotifyPending(): String? = context.settingsStore.data.first()[Key.spotifyPending]
+    suspend fun saveSpotifyPending(value: String?) = context.settingsStore.edit {
+        if (value == null) it.remove(Key.spotifyPending) else it[Key.spotifyPending] = value
     }
 
     /** The profiles on the couch now (ids). */

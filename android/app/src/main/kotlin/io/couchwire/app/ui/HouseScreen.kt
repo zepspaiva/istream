@@ -66,7 +66,7 @@ fun HouseScreen(model: AppModel, open: (Route) -> Unit) {
                 }
             }
             if (showMusic) {
-                item(key = "music", span = { GridItemSpan(maxLineSpan) }) { MusicPanel(model, state.jamLink) }
+                item(key = "music", span = { GridItemSpan(maxLineSpan) }) { MusicPanel(model, state.jamLink, open) }
             }
             groups.forEach { (group, tiles) ->
                 if (group != null) {

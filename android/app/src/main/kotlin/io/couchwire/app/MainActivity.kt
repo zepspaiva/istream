@@ -109,6 +109,11 @@ class MainActivity : ComponentActivity() {
 
     /** A tap on the notification opens the TV page, with what's playing. */
     private fun openFrom(intent: Intent?) {
+        // Back from signing in to Spotify.
+        intent?.data?.takeIf { it.scheme == "couchwire-spotify" }?.let {
+            model.spotify.finish(it)
+            intent.data = null
+        }
         if (intent?.getBooleanExtra(EXTRA_NOW_PLAYING, false) == true) {
             model.showNowPlaying.value = true
             intent.removeExtra(EXTRA_NOW_PLAYING)

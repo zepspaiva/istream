@@ -43,6 +43,13 @@
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- Spotify sends the person back here after they sign in (the developer app's Redirect URI). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="couchwire-spotify" android:host="callback" />
+            </intent-filter>
         </activity>
         <!-- Exported so the system, headphones and watches can reach the media session, as Media3 requires. -->
         <service
