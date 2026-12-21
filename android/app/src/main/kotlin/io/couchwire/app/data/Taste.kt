@@ -122,3 +122,13 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_rating_contentId` ON `rating` (`contentId`)")
     }
 }
+
+/** Titles taken off Continue watching. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `continue_hidden` (`profileId` TEXT NOT NULL, `contentId` TEXT NOT NULL, " +
+                "`hiddenAt` INTEGER NOT NULL, PRIMARY KEY(`profileId`, `contentId`))",
+        )
+    }
+}

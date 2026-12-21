@@ -384,6 +384,37 @@ class AppModel(context: Context) {
         }
     }
 
+    /**
+     * Sets who is watching a title: it's in the Continue of the profiles in [now] and not in the others' ([before]:
+     * who had it). For what the TV plays, it's also who the place is saved for from here on.
+     */
+    fun setContinuing(contentId: String, name: String, before: Set<String>, now: Set<String>) {
+        val playing = tv.nowPlaying?.ref?.contentId == contentId
+        scope.launch {
+            runCatching {
+                for (id in now - before) {
+                    store.addToContinue(contentId, id, before.toList())
+                    if (playing) setViewer(id, true)
+                }
+                val gone = before - now
+                if (playing) gone.forEach { setViewer(it, false) }
+                if (gone.isNotEmpty()) store.hideFromContinue(contentId, gone.toList())
+            }
+                .onSuccess { notify(if (now.isEmpty()) "$name removed from Continue" else "$name is in Continue" + forWhom(now)) }
+                .onFailure { notify("Couldn't change $name: ${it.message}") }
+        }
+    }
+
+    /** Takes a title off Continue for everyone watching. */
+    fun removeFromContinue(contentId: String, name: String) {
+        val who = store.who
+        scope.launch {
+            runCatching { store.hideFromContinue(contentId, who) }
+                .onSuccess { notify("$name removed from Continue" + forWhom(who)) }
+                .onFailure { notify("Couldn't remove $name: ${it.message}") }
+        }
+    }
+
     /** " for José and Ana", or nothing before there are profiles. */
     private fun forWhom(ids: Collection<String>): String =
         namesOf(taste.profiles.value, ids).let { if (it.isEmpty()) "" else " for $it" }

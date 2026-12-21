@@ -250,7 +250,7 @@ private fun ContinueShelf(model: AppModel, resume: (Resume) -> Unit, open: (Rout
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            items(list, key = { it.id }) { item -> ResumeTile(item, resume, open) }
+            items(list, key = { it.id }) { item -> ResumeTile(model, item, resume, open) }
         }
     }
 }

@@ -40,6 +40,7 @@ class LocalStore(private val db: CouchwireDatabase) {
     suspend fun claimForFirstProfile(profileId: String) {
         dao.claimLibrary(profileId)
         dao.claimProgress(profileId)
+        dao.claimHidden(profileId)
         _libraryVersion.value++
         _progressVersion.value++
     }
@@ -47,6 +48,7 @@ class LocalStore(private val db: CouchwireDatabase) {
     suspend fun deleteProfileData(profileId: String) {
         dao.deleteLibraryOf(profileId)
         dao.deleteProgressOf(profileId)
+        dao.deleteHiddenOf(profileId)
         _libraryVersion.value++
         _progressVersion.value++
     }
@@ -117,12 +119,14 @@ class LocalStore(private val db: CouchwireDatabase) {
 
     /**
      * Continue watching: the latest video per title, newest first. An unfinished one resumes; a finished episode moves
-     * on to the next (once it's known); a finished movie drops out.
+     * on to the next (once it's known); a finished movie drops out, and so does a title taken off until it's watched again.
      */
-    suspend fun continueWatching(limit: Int = 20): List<Resume> {
+    suspend fun continueWatching(limit: Int = 20, profiles: List<String> = who): List<Resume> {
         val seen = mutableSetOf<String>()
         val out = mutableListOf<Resume>()
-        for (record in dao.progressOf(who)) {
+        val hidden = dao.hidden(profiles).associate { (it.profileId to it.contentId) to it.hiddenAt }
+        for (record in dao.progressOf(profiles)) {
+            if (record.updatedAt <= (hidden[record.profileId to record.contentId] ?: 0L)) continue
             if (record.duration <= 60 || !seen.add(record.contentId)) continue
             val type = MediaType.of(record.type)
             if (!record.finished) {
@@ -143,6 +147,35 @@ class LocalStore(private val db: CouchwireDatabase) {
             if (out.size >= limit) break
         }
         return out
+    }
+
+    /** Takes a title off Continue watching for [profiles]. Their place in it stays, for its page. */
+    suspend fun hideFromContinue(contentId: String, profiles: List<String> = who) {
+        val now = System.currentTimeMillis()
+        dao.hide(profiles.map { ContinueHidden(it, contentId, now) })
+        _progressVersion.value++
+    }
+
+    /** Which of [profiles] have a title in their Continue watching. */
+    suspend fun continuing(contentId: String, profiles: List<String>): Set<String> =
+        profiles.filter { p -> continueWatching(Int.MAX_VALUE, listOf(p)).any { it.id == contentId } }.toSet()
+
+    /**
+     * Puts a title in one profile's Continue watching: their own place when they have one to carry on from, else the
+     * places of [from], who watched it with them.
+     */
+    suspend fun addToContinue(contentId: String, profileId: String, from: List<String>) {
+        dao.unhide(contentId, profileId)
+        if (profileId !in continuing(contentId, listOf(profileId))) {
+            val own = dao.progress(contentId, listOf(profileId)).associateBy { it.videoId }
+            val theirs = dao.progress(contentId, from).sortedByDescending { it.updatedAt }.distinctBy { it.videoId }
+            // Their latest counts as watched just now, so it's the one Continue shows; the others only fill the gaps.
+            dao.upsertProgress(
+                theirs.filterIndexed { i, it -> i == 0 || it.updatedAt > (own[it.videoId]?.updatedAt ?: 0L) }
+                    .mapIndexed { i, it -> it.copy(profileId = profileId, updatedAt = if (i == 0) System.currentTimeMillis() else it.updatedAt) },
+            )
+        }
+        _progressVersion.value++
     }
 
     // MARK: Backup
@@ -199,6 +232,7 @@ class LocalStore(private val db: CouchwireDatabase) {
         dao.deleteAllAddons()
         dao.deleteAllLibrary()
         dao.deleteAllProgress()
+        dao.deleteAllHidden()
         _libraryVersion.value++
         _progressVersion.value++
     }

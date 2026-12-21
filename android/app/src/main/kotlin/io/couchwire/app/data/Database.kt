@@ -79,6 +79,10 @@ data class WatchProgress(
     val finished: Boolean get() = fraction > 0.92
 }
 
+/** A title one profile took off Continue watching at [hiddenAt]; watching it again later brings it back. */
+@Entity(tableName = "continue_hidden", primaryKeys = ["profileId", "contentId"])
+data class ContinueHidden(val profileId: String, val contentId: String, val hiddenAt: Long)
+
 @Dao
 interface StoreDao {
     @Query("SELECT * FROM saved_addon ORDER BY position")
@@ -130,6 +134,24 @@ interface StoreDao {
     @Upsert
     suspend fun upsertProgress(records: List<WatchProgress>)
 
+    @Query("SELECT * FROM continue_hidden WHERE profileId IN (:profiles)")
+    suspend fun hidden(profiles: List<String>): List<ContinueHidden>
+
+    @Upsert
+    suspend fun hide(records: List<ContinueHidden>)
+
+    @Query("DELETE FROM continue_hidden WHERE contentId = :contentId AND profileId = :profileId")
+    suspend fun unhide(contentId: String, profileId: String)
+
+    @Query("UPDATE OR IGNORE continue_hidden SET profileId = :profileId WHERE profileId = ''")
+    suspend fun claimHidden(profileId: String)
+
+    @Query("DELETE FROM continue_hidden WHERE profileId = :profileId")
+    suspend fun deleteHiddenOf(profileId: String)
+
+    @Query("DELETE FROM continue_hidden")
+    suspend fun deleteAllHidden()
+
     /** The first profile takes what was kept before there were profiles. */
     @Query("UPDATE OR IGNORE library_item SET profileId = :profileId WHERE profileId = ''")
     suspend fun claimLibrary(profileId: String)
@@ -154,8 +176,8 @@ interface StoreDao {
 }
 
 @Database(
-    entities = [SavedAddon::class, LibraryItem::class, WatchProgress::class, Profile::class, Rating::class],
-    version = 2,
+    entities = [SavedAddon::class, LibraryItem::class, WatchProgress::class, ContinueHidden::class, Profile::class, Rating::class],
+    version = 3,
     exportSchema = false,
 )
 abstract class CouchwireDatabase : RoomDatabase() {
@@ -165,7 +187,7 @@ abstract class CouchwireDatabase : RoomDatabase() {
     companion object {
         fun open(context: Context): CouchwireDatabase =
             Room.databaseBuilder(context.applicationContext, CouchwireDatabase::class.java, "couchwire.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

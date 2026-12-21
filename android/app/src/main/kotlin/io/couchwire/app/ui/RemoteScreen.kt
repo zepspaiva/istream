@@ -256,7 +256,7 @@ private fun ColumnScope.Idle(model: AppModel, tv: TvControls, open: (Route) -> U
     if (items.isNotEmpty()) {
         SectionLabel("Continue watching", Modifier.padding(start = 20.dp, bottom = 12.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items.forEach { ResumeTile(it, resume, open, Modifier.weight(1f), color = palette.inset) }
+            items.forEach { ResumeTile(model, it, resume, open, Modifier.weight(1f), color = palette.inset) }
             repeat(3 - items.size) { Spacer(Modifier.weight(1f)) }
         }
     }

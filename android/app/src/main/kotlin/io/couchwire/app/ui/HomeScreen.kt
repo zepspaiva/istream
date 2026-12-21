@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.couchwire.app.data.Profile
 import io.couchwire.app.model.AppModel
 import io.couchwire.app.model.HouseModel
 import io.couchwire.core.model.Resume
@@ -223,16 +224,18 @@ private fun ContinueWatching(model: AppModel, resume: (Resume) -> Unit, open: (R
             Text("Nothing half-watched. Pick something in Watch.", fontSize = 15.sp, color = palette.muted, modifier = Modifier.padding(horizontal = 6.dp))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            list.forEach { item -> ResumeTile(item, resume, open, Modifier.weight(1f)) }
+            list.forEach { item -> ResumeTile(model, item, resume, open, Modifier.weight(1f)) }
             repeat(3 - list.size.coerceAtMost(3)) { if (list.isNotEmpty()) Spacer(Modifier.weight(1f)) }
         }
     }
 }
 
-/** A half-watched title: its picture, name and how far along. A tap resumes on the TV; a long press opens its page. */
+/** A half-watched title: its picture, name and how far along. A tap resumes on the TV; a long press opens a menu. */
 @Composable
-fun ResumeTile(item: Resume, resume: (Resume) -> Unit, open: (Route) -> Unit, modifier: Modifier = Modifier, color: androidx.compose.ui.graphics.Color = palette.card) {
+fun ResumeTile(model: AppModel, item: Resume, resume: (Resume) -> Unit, open: (Route) -> Unit, modifier: Modifier = Modifier, color: androidx.compose.ui.graphics.Color = palette.card) {
     var menu by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
+    val profiles by model.taste.profiles.collectAsState()
     Box(modifier) {
         Column(
             Modifier.clip(RoundedCornerShape(30.dp)).background(color)
@@ -252,8 +255,42 @@ fun ResumeTile(item: Resume, resume: (Resume) -> Unit, open: (Route) -> Unit, mo
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.card, shape = RoundedCornerShape(24.dp)) {
             DropdownMenuItem(text = { Text("Resume on the TV") }, onClick = { menu = false; resume(item) })
             DropdownMenuItem(text = { Text("Details") }, onClick = { menu = false; open(Route.Title(item.card)) })
+            if (profiles.size > 1) DropdownMenuItem(text = { Text("Who's watching this…") }, onClick = { menu = false; choosing = true })
+            DropdownMenuItem(text = { Text("Remove from Continue") }, onClick = { menu = false; model.removeFromContinue(item.id, item.name) })
         }
+        if (choosing) WhoWatches(model, item, profiles) { choosing = false }
     }
+}
+
+/** Whose Continue a title is in: ticks for each profile, applied together on Save. */
+@Composable
+private fun WhoWatches(model: AppModel, item: Resume, profiles: List<Profile>, close: () -> Unit) {
+    var before by remember { mutableStateOf<Set<String>?>(null) }
+    var picked by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(item.id) {
+        val now = runCatching { model.store.continuing(item.id, profiles.map { it.id }) }.getOrDefault(emptySet())
+        picked = now
+        before = now
+    }
+    AlertDialog(
+        onDismissRequest = close,
+        containerColor = palette.card,
+        shape = RoundedCornerShape(34.dp),
+        title = { Text("Who's watching ${item.name}?", fontFamily = Outfit) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("It shows in Continue for the people ticked. Someone new starts from the same place.", color = palette.muted, modifier = Modifier.padding(bottom = 10.dp))
+                if (before != null) ProfileChecks(profiles, picked) { profile, on -> picked = if (on) picked + profile.id else picked - profile.id }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = before != null && picked != before, onClick = {
+                before?.let { model.setContinuing(item.id, item.name, it, picked) }
+                close()
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
+    )
 }
 
 // MARK: TV
