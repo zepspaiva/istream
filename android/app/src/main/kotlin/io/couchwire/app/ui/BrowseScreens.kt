@@ -2,8 +2,6 @@ package io.couchwire.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -379,14 +377,12 @@ private data class LibrarySections(val saved: List<Card>, val rated: List<Pair<I
 fun LibraryScreen(model: AppModel, open: (Route) -> Unit, saved: Boolean) {
     val libraryVersion by model.store.libraryVersion.collectAsState()
     val ratingsVersion by model.taste.ratingsVersion.collectAsState()
-    val profiles by model.taste.profiles.collectAsState()
-    val watching by model.watching.collectAsState()
-    var picked by remember { mutableStateOf(watching) }
-    val all = profiles.map { it.id }
-    val chosen = picked.filter { it in all }.ifEmpty { all }.ifEmpty { listOf("") }
     var sections by remember { mutableStateOf<LibrarySections?>(null) }
-    LaunchedEffect(libraryVersion, ratingsVersion, chosen) {
-        val saved = model.store.libraryOf(chosen).map { it.card }
+    // Who's watching, at the top of Watch, decides whose To watch and whose stars (everyone when nobody is picked);
+    // the library's version goes up when it changes.
+    LaunchedEffect(libraryVersion, ratingsVersion) {
+        val chosen = model.store.who
+        val saved = model.store.library().map { it.card }
         val byTitle = model.taste.allRatings().filter { it.profileId in chosen && it.stars in 1..5 }.groupBy { it.contentId }
         val rated = byTitle.values
             .filter { ratings -> ratings.map { it.profileId }.toSet().containsAll(chosen) }
@@ -401,30 +397,15 @@ fun LibraryScreen(model: AppModel, open: (Route) -> Unit, saved: Boolean) {
         val ratedIds = rated.flatMap { (_, cards) -> cards.map { it.id } }.toSet()
         sections = LibrarySections(saved.filter { it.id !in ratedIds }, rated)
     }
-    // No top bar: when there's more than one profile, whose stars to show is a row of pills above the grid.
     Scaffold { padding ->
         Column(Modifier.padding(padding)) {
-            if (profiles.size > 1 && !saved) {
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("Ratings of", fontSize = 15.sp, color = palette.muted)
-                    profiles.forEach { profile ->
-                        ProfilePill(profile, on = profile.id in picked) {
-                            picked = if (profile.id in picked) picked - profile.id else picked + profile.id
-                        }
-                    }
-                }
-            }
             val shown = sections
             when {
                 shown == null -> Loading()
                 saved && shown.saved.isEmpty() ->
                     EmptyState(Icons.Outlined.BookmarkBorder, "Nothing to watch yet", "Tap the bookmark on a title, or save one from For you, to keep it here.")
                 !saved && shown.rated.isEmpty() ->
-                    EmptyState(Icons.Outlined.BookmarkBorder, "Nothing rated yet", "Rate a title with stars after watching it and it shows here, best first.")
+                    EmptyState(Icons.Outlined.BookmarkBorder, "Nothing rated yet", "Titles that everyone watching has rated show here, best first.")
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(160.dp),
                     contentPadding = PaddingValues(top = 8.dp, bottom = BottomBarRoom),

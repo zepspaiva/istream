@@ -250,7 +250,7 @@ fun MainScreen(model: AppModel) {
                     }
                 }
                 RatingPromptCard(model, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
-                // What just happened ("The Matrix added to the Library"), for a moment at the top.
+                // What just happened ("The Matrix saved to To watch"), for a moment at the top.
                 SnackbarHost(notices, Modifier.align(Alignment.TopCenter).widthIn(max = 560.dp)) { data ->
                     Snackbar(
                         data, shape = RoundedCornerShape(26.dp), containerColor = palette.darkCard,

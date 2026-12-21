@@ -102,6 +102,10 @@ interface StoreDao {
     @Query("SELECT EXISTS(SELECT 1 FROM library_item WHERE contentId = :id AND profileId IN (:profiles))")
     suspend fun isInLibrary(id: String, profiles: List<String>): Boolean
 
+    /** Whose library has a title, under any of its ids. */
+    @Query("SELECT DISTINCT profileId FROM library_item WHERE contentId IN (:ids)")
+    suspend fun savers(ids: List<String>): List<String>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertLibrary(items: List<LibraryItem>)
 
@@ -119,6 +123,9 @@ interface StoreDao {
 
     @Query("SELECT * FROM watch_progress ORDER BY updatedAt DESC")
     suspend fun allProgress(): List<WatchProgress>
+
+    @Query("DELETE FROM watch_progress WHERE videoId = :videoId AND profileId = :profileId")
+    suspend fun deleteProgress(videoId: String, profileId: String)
 
     @Upsert
     suspend fun upsertProgress(records: List<WatchProgress>)

@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.couchwire.app.model.AppModel
 import io.couchwire.core.model.Card
@@ -59,10 +60,12 @@ fun TitleScreen(model: AppModel, card: Card, open: (Route) -> Unit, onBack: () -
     var title by remember(card.id) { mutableStateOf<Title?>(null) }
     var error by remember(card.id) { mutableStateOf<String?>(null) }
     var season by remember(card.id) { mutableIntStateOf(1) }
-    var inLibrary by remember(card.id) { mutableStateOf(false) }
+    // Who saved it to To watch; the bookmark is filled when someone watching did.
+    var savers by remember(card.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var choosingSavers by remember { mutableStateOf(false) }
+    val libraryVersion by model.store.libraryVersion.collectAsState()
     var sources by remember { mutableStateOf<SourcesRequest?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val profiles by model.taste.profiles.collectAsState()
     val progressVersion by model.store.progressVersion.collectAsState()
@@ -72,7 +75,6 @@ fun TitleScreen(model: AppModel, card: Card, open: (Route) -> Unit, onBack: () -
             val loaded = model.content.title(card.type, card.id)
             val first = title == null
             title = loaded
-            inLibrary = loaded.inLibrary
             if (first) season = loaded.nextEpisode?.season ?: loaded.seasons.firstOrNull() ?: 1
             error = null
         } catch (e: CancellationException) {
@@ -81,6 +83,10 @@ fun TitleScreen(model: AppModel, card: Card, open: (Route) -> Unit, onBack: () -
             if (title == null) error = e.message ?: "Couldn't load this title"
         }
     }
+
+    val ids = listOfNotNull(card.id, title?.id).distinct()
+    LaunchedEffect(ids, libraryVersion) { savers = runCatching { model.store.savers(ids) }.getOrDefault(savers) }
+    val inLibrary = savers.any { it in model.store.who }
 
     fun episodeLabel(video: Video) = "S${video.season} E${video.episode}" + (video.title?.let { " · $it" } ?: "")
 
@@ -107,14 +113,11 @@ fun TitleScreen(model: AppModel, card: Card, open: (Route) -> Unit, onBack: () -
 
     fun toggleLibrary() {
         val t = title ?: return
-        val adding = !inLibrary
-        inLibrary = adding
         haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-        scope.launch {
-            runCatching { if (adding) model.content.addToLibrary(t.card) else model.content.removeFromLibrary(t.id) }
-                .onSuccess { model.notify(if (adding) "${t.name} added to the Library" else "${t.name} removed from the Library") }
-                .onFailure { inLibrary = !adding; error = it.message }
-        }
+        // With several profiles, a menu asks whose To watch; with one or none, there's nothing to ask.
+        if (profiles.size > 1) choosingSavers = true
+        else if (inLibrary) model.removeFromLibrary(ids, t.name)
+        else model.addToLibrary(t.card)
     }
 
     // No header: Back is at the bottom of the sidebar.
@@ -142,11 +145,26 @@ fun TitleScreen(model: AppModel, card: Card, open: (Route) -> Unit, onBack: () -
                         FilledTonalIconButton(onClick = ::chooseSourceMain, enabled = t != null, modifier = Modifier.size(56.dp)) {
                             Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Choose source")
                         }
-                        FilledTonalIconButton(onClick = ::toggleLibrary, enabled = t != null, modifier = Modifier.size(56.dp)) {
-                            Icon(
-                                if (inLibrary) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                                contentDescription = if (inLibrary) "Remove from library" else "Add to library",
-                            )
+                        Box {
+                            FilledTonalIconButton(onClick = ::toggleLibrary, enabled = t != null, modifier = Modifier.size(56.dp)) {
+                                Icon(
+                                    if (inLibrary) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                    contentDescription = when {
+                                        profiles.size > 1 -> "Choose whose To watch it's in"
+                                        inLibrary -> "Remove from To watch"
+                                        else -> "Save to To watch"
+                                    },
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = choosingSavers, onDismissRequest = { choosingSavers = false },
+                                containerColor = palette.card, shape = RoundedCornerShape(24.dp),
+                            ) {
+                                Text("To watch for", fontSize = 14.sp, color = palette.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                                if (t != null) ProfileChecks(profiles, savers) { profile, on ->
+                                    if (on) model.addToLibrary(t.card, listOf(profile.id)) else model.removeFromLibrary(ids, t.name, listOf(profile.id))
+                                }
+                            }
                         }
                     }
                     (t?.description ?: card.description)?.takeIf { it.isNotBlank() }?.let { Text(it) }

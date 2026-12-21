@@ -76,18 +76,20 @@ class LocalStore(private val db: CouchwireDatabase) {
 
     /** The libraries of everyone watching, together: each title once, newest first. */
     suspend fun library(): List<LibraryItem> = dao.library(who).distinctBy { it.contentId }
-    /** Saved by any of [profiles] (the Library tab's own filter). */
-    suspend fun libraryOf(profiles: List<String>): List<LibraryItem> = dao.library(profiles).distinctBy { it.contentId }
     suspend fun isInLibrary(id: String) = dao.isInLibrary(id, who)
 
-    /** Added for everyone watching; removed for everyone watching. */
-    suspend fun addToLibrary(card: Card) {
-        dao.insertLibrary(who.map { LibraryItem.of(card, it) })
+    /** The profiles that saved a title, under any of its [ids]. */
+    suspend fun savers(ids: List<String>): Set<String> = dao.savers(ids).toSet()
+
+    /** Added for [profiles]: everyone watching, unless some were chosen. */
+    suspend fun addToLibrary(card: Card, profiles: List<String> = who) {
+        dao.insertLibrary(profiles.map { LibraryItem.of(card, it) })
         _libraryVersion.value++
     }
 
-    suspend fun removeFromLibrary(id: String) {
-        dao.deleteLibrary(id, who)
+    /** Removed for [profiles], under any of the title's [ids]. */
+    suspend fun removeFromLibrary(ids: List<String>, profiles: List<String> = who) {
+        ids.distinct().forEach { dao.deleteLibrary(it, profiles) }
         _libraryVersion.value++
     }
 
@@ -101,6 +103,12 @@ class LocalStore(private val db: CouchwireDatabase) {
     private val _progressVersion = MutableStateFlow(0)
     /** Goes up whenever a place is saved: Continue watching and title pages reload. */
     val progressVersion: StateFlow<Int> = _progressVersion.asStateFlow()
+
+    /** Puts one profile's place in a video back to [before]; null: they had none. */
+    suspend fun restoreProgress(videoId: String, profileId: String, before: WatchProgress?) {
+        if (before != null) dao.upsertProgress(listOf(before)) else dao.deleteProgress(videoId, profileId)
+        _progressVersion.value++
+    }
 
     suspend fun saveProgress(records: List<WatchProgress>) {
         dao.upsertProgress(records)

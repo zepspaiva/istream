@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.couchwire.app.model.AppModel
+import io.couchwire.app.model.namesOf
 import io.couchwire.core.model.Card
 import io.couchwire.core.model.Resume
 import io.couchwire.core.tv.PlayerState
@@ -113,6 +114,7 @@ private fun ColumnScope.NowPlaying(model: AppModel, now: PlayerState, tv: TvCont
             }
             Text(waiting, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.text)
         }
+        Viewers(model, Modifier.align(Alignment.TopEnd).padding(16.dp))
     }
     Spacer(Modifier.height(18.dp))
     Row(Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
@@ -133,6 +135,32 @@ private fun ColumnScope.NowPlaying(model: AppModel, now: PlayerState, tv: TvCont
     Timeline(model, now, sentTo)
     Spacer(Modifier.height(18.dp))
     Transport(model, now, sentTo, card, openTitle)
+}
+
+/** Who is watching what plays, so whose Continue watching keeps the place; a tap changes it for this video. */
+@Composable
+private fun Viewers(model: AppModel, modifier: Modifier) {
+    val profiles by model.taste.profiles.collectAsState()
+    val viewers by model.viewers.collectAsState()
+    val who = viewers ?: return
+    if (profiles.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(
+            Modifier.clip(RoundedCornerShape(18.dp)).background(palette.card).clickable { open = true }
+                .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Watching: " + namesOf(profiles, who).ifEmpty { "nobody" }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp),
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = palette.card, shape = RoundedCornerShape(24.dp)) {
+            Text("Keep the place in Continue for", fontSize = 14.sp, color = palette.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            ProfileChecks(profiles, who) { profile, on -> model.setViewer(profile.id, on) }
+        }
+    }
 }
 
 /** The place in the video, to drag. Holds where the tablet asked to go until the TV reports from there. */

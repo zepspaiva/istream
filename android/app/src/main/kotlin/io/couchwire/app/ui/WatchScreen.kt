@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.couchwire.app.model.AppModel
+import io.couchwire.app.model.namesOf
 import io.couchwire.core.model.MediaType
 import io.couchwire.core.model.Resume
 import io.couchwire.core.recommend.Recommender
@@ -188,6 +189,7 @@ private fun WhoIsWatching(model: AppModel) {
 @Composable
 private fun ForYouShelf(model: AppModel, picks: List<Recommender.Pick>?, open: (Route) -> Unit) {
     val loading by model.recommendations.loading.collectAsState()
+    val profiles by model.taste.profiles.collectAsState()
     when {
         picks.isNullOrEmpty() && loading -> Loading()
         picks.isNullOrEmpty() -> EmptyState(
@@ -207,11 +209,18 @@ private fun ForYouShelf(model: AppModel, picks: List<Recommender.Pick>?, open: (
                     val facts = listOfNotNull(pick.card.year, pick.card.genres.firstOrNull() ?: if (pick.card.type == MediaType.SERIES) "Series" else "Film").joinToString(" · ")
                     PosterView(pick.card, facts = facts, onLongClick = { menu = true }) { open(Route.Title(pick.card)) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = palette.card, shape = RoundedCornerShape(24.dp)) {
-                        DropdownMenuItem(text = { Text("Save to To watch") }, onClick = {
+                        // For everyone watching, or only one of them when there are several.
+                        val who = model.store.who
+                        val save: (List<String>) -> Unit = { ids ->
                             menu = false
-                            model.addToLibrary(pick.card)
+                            model.addToLibrary(pick.card, ids)
                             model.recommendations.dismiss(pick.card.id)
-                        })
+                        }
+                        val names = namesOf(profiles, who)
+                        DropdownMenuItem(text = { Text("Save to To watch" + if (names.isEmpty()) "" else " for $names") }, onClick = { save(who) })
+                        if (who.size > 1) profiles.filter { it.id in who }.forEach { profile ->
+                            DropdownMenuItem(text = { Text("Only for ${profile.name}") }, onClick = { save(listOf(profile.id)) })
+                        }
                         DropdownMenuItem(text = { Text("Not interested") }, onClick = {
                             menu = false
                             model.recommendations.dismiss(pick.card.id)

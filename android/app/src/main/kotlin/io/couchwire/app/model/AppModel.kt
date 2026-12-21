@@ -30,6 +30,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import io.couchwire.app.data.Profile
+import io.couchwire.app.data.WatchProgress
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -37,6 +41,12 @@ import kotlinx.coroutines.flow.map
 
 const val TAG = "Couchwire"
 const val MAX_RECENT_SEARCHES = 10
+
+/** The names of the profiles in [ids]: "José", "José and Ana", "José, Ana and Rui". */
+fun namesOf(profiles: List<Profile>, ids: Collection<String>): String {
+    val names = profiles.filter { it.id in ids }.map { it.name }
+    return if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString(", ") + " and " + names.last()
+}
 
 /**
  * The app's state: the person's add-ons and library (on the device), the TV, what's playing. Decides which screen
@@ -235,6 +245,37 @@ class AppModel(context: Context) {
     /** Who's on the couch: the profiles suggestions and ratings are for. */
     val watching: StateFlow<Set<String>> = _watching.asStateFlow()
 
+    private val _viewers = MutableStateFlow<Set<String>?>(null)
+    /**
+     * Who the video on the TV is for: their Continue watching keeps the place. Those picked under Who's watching when
+     * it started (everyone when nobody was); from then on only [setViewer] changes it, so looking at someone else's
+     * lists on Watch doesn't. Null with nothing playing.
+     */
+    val viewers: StateFlow<Set<String>?> = _viewers.asStateFlow()
+    private var viewedVideo: String? = null
+    /** Each profile's place in that video from before it started, for undoing a viewer. */
+    private var placesBefore: Map<String, WatchProgress?> = emptyMap()
+    /** Places are saved and undone one at a time. */
+    private val placeLock = Mutex()
+
+    /** Adds or removes someone watching what the TV plays; removing puts their place back to what it was. */
+    fun setViewer(profileId: String, on: Boolean) {
+        val current = _viewers.value ?: return
+        val video = viewedVideo ?: return
+        _viewers.value = if (on) current + profileId else current - profileId
+        scope.launch {
+            placeLock.withLock {
+                // Changed again, or another video, while waiting.
+                if (viewedVideo != video || (profileId in _viewers.value.orEmpty()) != on) return@withLock
+                runCatching {
+                    val state = tv.state.value
+                    if (!on) store.restoreProgress(video, profileId, placesBefore[profileId])
+                    else if (state?.ref?.videoId == video && state.duration > 60) content.saveProgress(state, listOf(profileId))
+                }.onFailure { Log.w(TAG, "viewer not changed: ${it.message}") }
+            }
+        }
+    }
+
     /** A finished film or show to ask "How was it?" about. */
     data class RatingPrompt(val contentId: String, val type: String, val name: String, val poster: String?)
 
@@ -261,6 +302,8 @@ class AppModel(context: Context) {
         val all = taste.profiles.value.map { it.id }
         val who = _watching.value.filter { it in all }.ifEmpty { all }
         store.setWho(who)
+        // The video playing keeps its viewers, but for profiles that are gone and the time before there were any.
+        _viewers.value = _viewers.value?.let { v -> if ("" in v || all.isEmpty()) store.who.toSet() else v.filter { it in all }.toSet() }
         recommendations.refresh(who)
     }
 
@@ -315,7 +358,7 @@ class AppModel(context: Context) {
     }
 
     private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    /** Short notes on what just happened ("The Matrix added to the Library"), shown at the top for a moment. */
+    /** Short notes on what just happened ("The Matrix saved to To watch"), shown at the top for a moment. */
     val notices: SharedFlow<String> = _notices.asSharedFlow()
 
     fun notify(text: String) {
@@ -323,13 +366,27 @@ class AppModel(context: Context) {
     }
 
     /** Saves a title to the Library (for everyone watching) and says so. */
-    fun addToLibrary(card: Card) {
+    /** Saves a title to To watch for [profiles]: everyone watching, unless some were chosen. */
+    fun addToLibrary(card: Card, profiles: List<String> = store.who) {
         scope.launch {
-            runCatching { content.addToLibrary(card) }
-                .onSuccess { notify("${card.name} added to the Library") }
+            runCatching { store.addToLibrary(card, profiles) }
+                .onSuccess { notify("${card.name} saved to To watch" + forWhom(profiles)) }
                 .onFailure { notify("Couldn't add ${card.name}: ${it.message}") }
         }
     }
+
+    /** Takes a title (under any of its [ids]) off To watch for [profiles]. */
+    fun removeFromLibrary(ids: List<String>, name: String, profiles: List<String> = store.who) {
+        scope.launch {
+            runCatching { store.removeFromLibrary(ids, profiles) }
+                .onSuccess { notify("$name removed from To watch" + forWhom(profiles)) }
+                .onFailure { notify("Couldn't remove $name: ${it.message}") }
+        }
+    }
+
+    /** " for José and Ana", or nothing before there are profiles. */
+    private fun forWhom(ids: Collection<String>): String =
+        namesOf(taste.profiles.value, ids).let { if (it.isEmpty()) "" else " for $it" }
 
     private val _recentSearches = MutableStateFlow<List<String>>(emptyList())
     /** Newest first, at most [MAX_RECENT_SEARCHES]. */
@@ -473,10 +530,22 @@ class AppModel(context: Context) {
     private suspend fun noteProgress(state: PlayerState) {
         val changed = state.screen != lastScreen
         lastScreen = state.screen
+        val video = state.ref?.videoId?.takeIf { state.isActive }
+        if (video != viewedVideo) {
+            // Another video, or none: whoever is picked now watches it.
+            viewedVideo = video
+            _viewers.value = if (video == null) null else store.who.toSet()
+            placeLock.withLock {
+                placesBefore = if (video == null) emptyMap()
+                else runCatching { store.who.plus(taste.profiles.value.map { it.id }).distinct().associateWith { store.progressFor(video, it) } }.getOrDefault(emptyMap())
+            }
+        }
         if (state.ref == null || state.duration <= 60 || (state.screen != "playing" && state.screen != "paused")) return
         if (!changed && System.currentTimeMillis() - progressSavedAt <= 30_000) return
         progressSavedAt = System.currentTimeMillis()
-        runCatching { content.saveProgress(state) }.onFailure { Log.w(TAG, "progress not saved: ${it.message}") }
+        runCatching {
+            placeLock.withLock { if (viewedVideo == video) content.saveProgress(state, _viewers.value.orEmpty()) }
+        }.onFailure { Log.w(TAG, "progress not saved: ${it.message}") }
         if (state.position / state.duration > 0.92) askAboutFinished(state)
     }
 
@@ -485,7 +554,7 @@ class AppModel(context: Context) {
         val ref = state.ref ?: return
         if (_watching.value.isEmpty() || !askedAbout.add(ref.contentId)) return
         val rated = taste.ratingsFor(ref.contentId)
-        if (_watching.value.all { rated[it]?.stars?.let { stars -> stars > 0 } == true }) return
+        if (_viewers.value.orEmpty().all { rated[it]?.stars?.let { stars -> stars > 0 } == true }) return
         val type = ref.type ?: if (state.season != null) "series" else "movie"
         _askRating.value = RatingPrompt(ref.contentId, type, state.name, state.poster)
     }

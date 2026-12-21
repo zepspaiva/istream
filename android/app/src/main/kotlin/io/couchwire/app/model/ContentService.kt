@@ -104,8 +104,6 @@ class ContentService(private val store: LocalStore, private val http: OkHttpClie
     // MARK: Library
 
     suspend fun library(): List<Card> = store.library().map { it.card }
-    suspend fun addToLibrary(card: Card) = store.addToLibrary(card)
-    suspend fun removeFromLibrary(id: String) = store.removeFromLibrary(id)
 
     // MARK: Playing
 
@@ -161,12 +159,13 @@ class ContentService(private val store: LocalStore, private val http: OkHttpClie
     }
 
     /** Where the TV got to, kept for Continue watching and the title page; a finished episode looks up the next one. */
-    suspend fun saveProgress(state: PlayerState) {
+    suspend fun saveProgress(state: PlayerState, viewers: Collection<String>) {
+        if (viewers.isEmpty()) return
         val ref = state.ref ?: return
         val type = ref.type ?: if (state.season != null) "series" else "movie"
         // Each person watching keeps their own place; the next episode is looked up once for all of them.
         var next: WatchProgress? = null
-        val records = store.who.map { profile ->
+        val records = viewers.map { profile ->
             val existing = store.progressFor(ref.videoId, profile)
             var record = (existing ?: WatchProgress(videoId = ref.videoId, contentId = ref.contentId, type = type, profileId = profile)).copy(
                 position = state.position,

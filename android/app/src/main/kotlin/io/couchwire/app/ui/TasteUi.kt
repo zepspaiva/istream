@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Delete
@@ -108,6 +109,21 @@ fun ProfilePill(profile: Profile, on: Boolean, onClick: () -> Unit) {
                 color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** Every profile as a menu line with a tick; the menu stays open to pick several. */
+@Composable
+fun ProfileChecks(profiles: List<Profile>, on: Set<String>, toggle: (Profile, Boolean) -> Unit) {
+    profiles.forEach { profile ->
+        val picked = profile.id in on
+        DropdownMenuItem(
+            text = { Text(profile.name, fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal) },
+            onClick = { toggle(profile, !picked) },
+            leadingIcon = { ProfileAvatar(profile, size = 30.dp, on = picked) },
+            trailingIcon = { if (picked) Icon(Icons.Filled.Check, contentDescription = null, tint = palette.actionText) },
+            modifier = Modifier.semantics { selected = picked },
+        )
     }
 }
 
